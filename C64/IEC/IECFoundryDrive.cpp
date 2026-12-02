@@ -381,10 +381,17 @@ void IECFoundryDrive::processEvent(
         // Erst U2/B-W schreibt diesen Puffer auf den Datenträger.
         if (ptrChannelState->directBuffer)
         {
-            if (ptrChannelState->inputBuffer.size() == 256 &&
+            if ((ptrChannelState->inputBuffer.size() == 255 ||
+                 ptrChannelState->inputBuffer.size() == 256) &&
                 !ptrChannelState->directBufferOverflow)
             {
                 ptrChannelState->blockBuffer = ptrChannelState->inputBuffer;
+
+                // BASIC kann maximal 255 Zeichen in einem String übertragen.
+                // Der 256. Byteplatz des DOS-Sektorbuffers wird definiert genullt.
+                if (ptrChannelState->blockBuffer.size() == 255)
+                    ptrChannelState->blockBuffer.append('\0');
+
                 ptrDisk->setDosStatus(0, QByteArrayLiteral("OK"));
             }
             else
