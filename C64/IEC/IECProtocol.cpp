@@ -79,8 +79,6 @@ void IECProtocol::reset()
     m_transmitLastBlock = true;
     m_continueSending = false;
     m_talkTurnaroundPending = false;
-
-    m_diagnosticCycles = 0;
 }
 
 
@@ -262,8 +260,6 @@ void IECProtocol::clock()
 
     m_previousAttentionHigh = attentionHigh;
     m_previousClockHigh = clockHigh;
-
-    updateDiagnostics();
 }
 
 
@@ -518,6 +514,7 @@ void IECProtocol::beginSending()
     m_stateCycles = 0;
 }
 
+
 void IECProtocol::clockSend()
 {
     switch (m_sendPhase)
@@ -545,6 +542,14 @@ void IECProtocol::clockSend()
         }
         else if (m_stateCycles >= FRAME_HANDSHAKE_TIMEOUT_CYCLES)
         {
+            qWarning().nospace()
+            << "IEC TX EOI ACK TIMEOUT:"
+            << " Device=" << static_cast<int>(m_selectedDeviceNumber)
+            << " SA=" << static_cast<int>(m_secondaryAddress)
+            << " Index=" << m_transmitIndex
+            << " Size=" << m_transmitData.size()
+            << " Cycles=" << m_stateCycles;
+
             finishSending();
         }
         break;
@@ -623,6 +628,20 @@ void IECProtocol::clockSend()
         }
         else if (m_stateCycles >= FRAME_HANDSHAKE_TIMEOUT_CYCLES)
         {
+            qWarning().nospace()
+            << "IEC TX BYTE ACK TIMEOUT:"
+            << " Device=" << static_cast<int>(m_selectedDeviceNumber)
+            << " SA=" << static_cast<int>(m_secondaryAddress)
+            << " Index=" << m_transmitIndex
+            << " Size=" << m_transmitData.size()
+            << " Byte="
+            << (m_transmitIndex < m_transmitData.size()
+                    ? static_cast<int>(static_cast<quint8>(
+                          m_transmitData.at(m_transmitIndex)))
+                    : -1)
+            << " LastBlock=" << m_transmitLastBlock
+            << " Cycles=" << m_stateCycles;
+
             finishSending();
         }
         break;
@@ -658,7 +677,8 @@ void IECProtocol::clockSend()
                 {
                     m_sendPhase = SendPhase::WaitBetweenBytes;
                     m_stateCycles = 0;
-                }            }
+                }
+            }
         }
         break;
 
@@ -763,53 +783,3 @@ void IECProtocol::finishSending(const bool requestNextBlock)
     m_state = State::Idle;
 }
 
-
-void IECProtocol::updateDiagnostics()
-{
-    const bool attentionHigh = lineHigh(IECBus::Line::ATN);
-    const bool clockHigh = lineHigh(IECBus::Line::CLK);
-    const bool dataHigh = lineHigh(IECBus::Line::DATA);
-    const bool resetHigh = lineHigh(IECBus::Line::RESET);
-
-    const bool protocolActive =
-        m_state != State::Idle ||
-        m_mode != IECProtocolEvent::Mode::None ||
-        !attentionHigh ||
-        !clockHigh ||
-        !dataHigh;
-
-    if (!protocolActive)
-    {
-        m_diagnosticCycles = 0;
-        return;
-    }
-
-    ++m_diagnosticCycles;
-
-    if (m_diagnosticCycles < DIAGNOSTIC_INTERVAL_CYCLES)
-        return;
-
-    m_diagnosticCycles = 0;
-
-    qWarning().nospace()
-        << "IEC PROTOCOL SNAPSHOT:"
-        << " State=" << static_cast<int>(m_state)
-        << " SendPhase=" << static_cast<int>(m_sendPhase)
-        << " Mode=" << static_cast<int>(m_mode)
-        << " Device=" << static_cast<int>(m_selectedDeviceNumber)
-        << " SA=" << static_cast<int>(m_secondaryAddress)
-        << " StateCycles=" << m_stateCycles
-        << " ReceivedBits=" << static_cast<int>(m_receivedBits)
-        << " Events=" << m_events.size()
-        << " ResponsePending=" << m_responsePending
-        << " ResponseSize=" << m_responseData.size()
-        << " TransmitSize=" << m_transmitData.size()
-        << " TransmitIndex=" << m_transmitIndex
-        << " TransmitBit=" << static_cast<int>(m_transmitBit)
-        << " ContinueSending=" << m_continueSending
-        << " TurnaroundPending=" << m_talkTurnaroundPending
-        << " ATN=" << attentionHigh
-        << " CLK=" << clockHigh
-        << " DATA=" << dataHigh
-        << " RESET=" << resetHigh;
-}
