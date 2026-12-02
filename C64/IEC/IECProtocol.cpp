@@ -515,6 +515,7 @@ void IECProtocol::beginSending()
 }
 
 
+
 void IECProtocol::clockSend()
 {
     switch (m_sendPhase)
@@ -611,13 +612,16 @@ void IECProtocol::clockSend()
         break;
 
     case SendPhase::WaitFinalBitDataHold:
-        if (m_stateCycles >= SEND_FINAL_BIT_DATA_HOLD_CYCLES)
-        {
-            setLineLow(IECBus::Line::DATA, false);
+        // Das letzte Datenbit war bereits während CLK High
+        // ausreichend lange stabil.
+        //
+        // DATA muss jetzt freigegeben werden, damit der
+        // Listener seinen Byte-ACK auch bei einem EOI-Byte
+        // eindeutig signalisieren kann.
+        setLineLow(IECBus::Line::DATA, false);
 
-            m_sendPhase = SendPhase::WaitByteAcknowledge;
-            m_stateCycles = 0;
-        }
+        m_sendPhase = SendPhase::WaitByteAcknowledge;
+        m_stateCycles = 0;
         break;
 
     case SendPhase::WaitByteAcknowledge:
