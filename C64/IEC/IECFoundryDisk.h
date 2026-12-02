@@ -42,6 +42,14 @@ public:
         quint8 nextTrack = 0;
         quint8 nextSector = 0;
     };
+    struct RelativeFileInfo
+    {
+        quint8 recordLength = 0;
+        quint8 firstSideSectorTrack = 0;
+        quint8 firstSideSector = 0;
+        quint8 firstDataTrack = 0;
+        quint8 firstDataSector = 0;
+    };
 
     IECFoundryDisk(const IECFoundryDiskConfiguration& configuration);
     ~IECFoundryDisk();
@@ -88,6 +96,10 @@ public:
     bool finishFileWrite(quint8 channel);
     void cancelFileWrite(quint8 channel);
 
+    bool openRelativeFile(const QByteArray& fileName, quint8 requestedRecordLength, RelativeFileInfo& result);
+    bool readRelativeRecord(const QByteArray& fileName, quint16 recordNumber, QByteArray& record);
+    bool writeRelativeRecord(const QByteArray& fileName, quint16 recordNumber, const QByteArray& record);
+
 private:
     static int sectorsOnTrack(int track);
     static int sectorOffset(int track, int sector);
@@ -104,6 +116,11 @@ private:
     void recordImageEvent(IECDriveImageEvent::Type type, const QString& fileName = QString(), const QString& errorMessage = QString());
     void recordSectorAccess(SectorAccessOperation operation, quint8 track, quint8 sector, bool success, const QString& errorMessage);
     bool readSectorInternal(quint8 track, quint8 sector, QByteArray& data, bool recordAccess);
+
+    bool findRelativeFileEntry(const QByteArray& fileName, int& directoryEntryPosition, QByteArray& directoryEntry) const;
+    bool loadRelativeFileLayout(const QByteArray& directoryEntry, QList<QPair<quint8, quint8>>& sideSectors, QList<QPair<quint8, quint8>>& dataSectors) const;
+    bool ensureRelativeDataSectors(int directoryEntryPosition, QByteArray& directoryEntry, quint16 requiredDataSectorCount, QList<QPair<quint8, quint8>>& sideSectors, QList<QPair<quint8, quint8>>& dataSectors);
+    bool writeRelativeSideSectors(const QList<QPair<quint8, quint8>>& sideSectors, const QList<QPair<quint8, quint8>>& dataSectors, quint8 recordLength);
 
     struct FileWriteState
     {
