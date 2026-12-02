@@ -141,7 +141,5 @@ private:
     bool m_talkTurnaroundPending = false;
 
     quint32 m_diagnosticCycles = 0;
-    State m_diagnosticState = State::Idle;
-    SendPhase m_diagnosticSendPhase = SendPhase::WaitReady;
-    static constexpr quint32 DIAGNOSTIC_STALL_CYCLES = 100000;
+    static constexpr quint32 DIAGNOSTIC_INTERVAL_CYCLES = 1000000;
 };

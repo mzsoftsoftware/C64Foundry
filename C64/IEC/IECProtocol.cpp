@@ -81,8 +81,6 @@ void IECProtocol::reset()
     m_talkTurnaroundPending = false;
 
     m_diagnosticCycles = 0;
-    m_diagnosticState = m_state;
-    m_diagnosticSendPhase = m_sendPhase;
 }
 
 
@@ -768,16 +766,19 @@ void IECProtocol::finishSending(const bool requestNextBlock)
 
 void IECProtocol::updateDiagnostics()
 {
-    if (m_state != m_diagnosticState ||
-        m_sendPhase != m_diagnosticSendPhase)
-    {
-        m_diagnosticState = m_state;
-        m_diagnosticSendPhase = m_sendPhase;
-        m_diagnosticCycles = 0;
-        return;
-    }
+    const bool attentionHigh = lineHigh(IECBus::Line::ATN);
+    const bool clockHigh = lineHigh(IECBus::Line::CLK);
+    const bool dataHigh = lineHigh(IECBus::Line::DATA);
+    const bool resetHigh = lineHigh(IECBus::Line::RESET);
 
-    if (m_state == State::Idle)
+    const bool protocolActive =
+        m_state != State::Idle ||
+        m_mode != IECProtocolEvent::Mode::None ||
+        !attentionHigh ||
+        !clockHigh ||
+        !dataHigh;
+
+    if (!protocolActive)
     {
         m_diagnosticCycles = 0;
         return;
@@ -785,21 +786,30 @@ void IECProtocol::updateDiagnostics()
 
     ++m_diagnosticCycles;
 
-    if (m_diagnosticCycles < DIAGNOSTIC_STALL_CYCLES)
+    if (m_diagnosticCycles < DIAGNOSTIC_INTERVAL_CYCLES)
         return;
 
     m_diagnosticCycles = 0;
 
     qWarning().nospace()
-        << "IEC PROTOCOL STALL:"
+        << "IEC PROTOCOL SNAPSHOT:"
         << " State=" << static_cast<int>(m_state)
         << " SendPhase=" << static_cast<int>(m_sendPhase)
         << " Mode=" << static_cast<int>(m_mode)
         << " Device=" << static_cast<int>(m_selectedDeviceNumber)
         << " SA=" << static_cast<int>(m_secondaryAddress)
         << " StateCycles=" << m_stateCycles
-        << " ATN=" << lineHigh(IECBus::Line::ATN)
-        << " CLK=" << lineHigh(IECBus::Line::CLK)
-        << " DATA=" << lineHigh(IECBus::Line::DATA)
-        << " RESET=" << lineHigh(IECBus::Line::RESET);
+        << " ReceivedBits=" << static_cast<int>(m_receivedBits)
+        << " Events=" << m_events.size()
+        << " ResponsePending=" << m_responsePending
+        << " ResponseSize=" << m_responseData.size()
+        << " TransmitSize=" << m_transmitData.size()
+        << " TransmitIndex=" << m_transmitIndex
+        << " TransmitBit=" << static_cast<int>(m_transmitBit)
+        << " ContinueSending=" << m_continueSending
+        << " TurnaroundPending=" << m_talkTurnaroundPending
+        << " ATN=" << attentionHigh
+        << " CLK=" << clockHigh
+        << " DATA=" << dataHigh
+        << " RESET=" << resetHigh;
 }
