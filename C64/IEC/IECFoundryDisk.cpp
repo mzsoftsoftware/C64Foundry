@@ -535,6 +535,7 @@ bool IECFoundryDisk::createDirectoryHeader(const QByteArray& bam, QByteArray& he
 }
 
 
+
 bool IECFoundryDisk::createDirectoryEntry(
     const QByteArray& directorySector,
     const int entryOffset,
@@ -560,8 +561,9 @@ bool IECFoundryDisk::createDirectoryEntry(
         const quint8 character =
             static_cast<quint8>(fileName.at(index));
 
-        if (character == 0x22 || character == 0x00 ||
-            character == 0xA0 || character == 0x20)
+        // Nur die eigentliche Padding-Markierung beendet den Dateinamen.
+        // Leerzeichen innerhalb eines Dateinamens sind gültig.
+        if (character == 0xA0 || character == 0x00 || character == 0x22)
         {
             nameLength = index;
             break;
@@ -588,7 +590,7 @@ bool IECFoundryDisk::createDirectoryEntry(
 
     for (int index = 0; index < nameLength; ++index)
     {
-        quint8 character =
+        const quint8 character =
             static_cast<quint8>(fileName.at(index));
 
         entry[nameStart + index] =

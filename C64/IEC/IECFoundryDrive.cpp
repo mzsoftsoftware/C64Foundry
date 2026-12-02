@@ -389,6 +389,24 @@ void IECFoundryDrive::processEvent(
                 if (fileName.endsWith('"'))
                     fileName.chop(1);
 
+                if (fileName.isEmpty())
+                {
+                    ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+                    break;
+                }
+
+                ptrChannelState->fileName = fileName;
+
+                // Sekundärkanal 0 ist ein Lesevorgang (LOAD).
+                if (event.secondaryAddress == 0)
+                    break;
+
+                if (event.secondaryAddress >= 15)
+                {
+                    ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+                    break;
+                }
+
                 bool sequentialWrite = false;
 
                 for (int index = 1; index < parameters.size(); ++index)
@@ -405,24 +423,11 @@ void IECFoundryDrive::processEvent(
                         sequentialWrite = true;
                 }
 
-                if (event.secondaryAddress == 0 || event.secondaryAddress >= 15)
-                {
-                    ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
-                    break;
-                }
-
-                if (fileName.isEmpty())
-                {
-                    ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
-                    break;
-                }
-
                 if (ptrDisk->beginFileWrite(
                         event.secondaryAddress,
                         fileName,
                         sequentialWrite))
                 {
-                    ptrChannelState->fileName = fileName;
                     ptrChannelState->saveNameReceived = true;
                     ptrChannelState->writingFile = true;
                     ptrChannelState->sequentialWrite = sequentialWrite;
