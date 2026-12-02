@@ -974,3 +974,327 @@ QByteArray IECFoundryDisk::takeDosStatus()
 
     return status;
 }
+
+
+bool IECFoundryDisk::savePrgFile(
+    const QByteArray& fileName,
+    const QByteArray& data)
+{
+    m_lastError.clear();
+
+    if (!imageValid())
+    {
+        m_lastError = QStringLiteral("Es ist kein Disketten-Image geladen.");
+        setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
+        return false;
+    }
+
+    QByteArray normalizedName = normalizeDiskFileName(fileName);
+
+    if (normalizedName.isEmpty() || normalizedName.size() > 16 ||
+        data.size() < 2)
+    {
+        m_lastError = QStringLiteral("Ungültiger Dateiname oder ungültige PRG-Datei.");
+        setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+        return false;
+    }
+
+    for (int index = 0; index < normalizedName.size(); ++index)
+    {
+        const quint8 character = static_cast<quint8>(normalizedName.at(index));
+
+        if (character < 0x20 || character == 0x22 || character == 0x2A ||
+            character == 0x3F || character == 0x3A)
+        {
+            m_lastError = QStringLiteral("Der Dateiname enthält ungültige Zeichen.");
+            setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return false;
+        }
+    }
+
+    QByteArray workingImage = m_imageData;
+
+    const int bamOffset = sectorOffset(18, 0);
+    const int directoryOffset = sectorOffset(18, 1);
+
+    if (bamOffset < 0 || directoryOffset < 0 ||
+        bamOffset + 256 > workingImage.size() ||
+        directoryOffset + 256 > workingImage.size())
+    {
+        m_lastError = QStringLiteral("BAM oder Directory ist ungültig.");
+        setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+        return false;
+    }
+
+    QByteArray bam = workingImage.mid(bamOffset, 256);
+
+    quint8 directoryTrack = 18;
+    quint8 directorySectorNumber = 1;
+    quint8 lastDirectoryTrack = 0;
+    quint8 lastDirectorySector = 0;
+    int freeDirectoryOffset = -1;
+
+    QSet<quint16> visitedDirectorySectors;
+
+    while (directoryTrack != 0)
+    {
+        const quint16 sectorKey =
+            (static_cast<quint16>(directoryTrack) << 8) | directorySectorNumber;
+
+        if (visitedDirectorySectors.contains(sectorKey))
+        {
+            m_lastError = QStringLiteral("Die Directory-Sektorkette enthält einen Zyklus.");
+            setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"),
+                         directoryTrack, directorySectorNumber);
+            return false;
+        }
+
+        visitedDirectorySectors.insert(sectorKey);
+
+        const int offset = sectorOffset(directoryTrack, directorySectorNumber);
+
+        if (offset < 0 || offset + 256 > workingImage.size())
+        {
+            m_lastError = QStringLiteral("Ungültiger Directory-Sektor.");
+            setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"),
+                         directoryTrack, directorySectorNumber);
+            return false;
+        }
+
+        const QByteArray directorySector = workingImage.mid(offset, 256);
+
+        for (int entryOffset = 2; entryOffset + 31 < 256; entryOffset += 32)
+        {
+            const quint8 fileType =
+                static_cast<quint8>(directorySector.at(entryOffset));
+
+            if (fileType == 0)
+            {
+                if (freeDirectoryOffset < 0)
+                    freeDirectoryOffset = offset + entryOffset;
+
+                continue;
+            }
+
+            const QByteArray existingName =
+                normalizeDiskFileName(directorySector.mid(entryOffset + 3, 16));
+
+            if (existingName == normalizedName)
+            {
+                m_lastError = QStringLiteral("Die Datei existiert bereits.");
+                setDosStatus(63, QByteArrayLiteral("FILE EXISTS"));
+                return false;
+            }
+        }
+
+        lastDirectoryTrack = directoryTrack;
+        lastDirectorySector = directorySectorNumber;
+
+        directoryTrack = static_cast<quint8>(directorySector.at(0));
+        directorySectorNumber = static_cast<quint8>(directorySector.at(1));
+    }
+
+    QList<QPair<quint8, quint8>> allocatedSectors;
+
+    const int requiredSectorCount = (data.size() + 253) / 254;
+
+    for (int sectorIndex = 0; sectorIndex < requiredSectorCount; ++sectorIndex)
+    {
+        bool sectorFound = false;
+
+        for (int track = 1; track <= 35 && !sectorFound; ++track)
+        {
+            if (track == 18)
+                continue;
+
+            const int trackBamOffset = 4 + ((track - 1) * 4);
+
+            if (trackBamOffset + 3 >= bam.size())
+                continue;
+
+            for (int sector = 0; sector < sectorsOnTrack(track); ++sector)
+            {
+                const int bitmapByte = trackBamOffset + 1 + (sector / 8);
+                const quint8 bitmap =
+                    static_cast<quint8>(bam.at(bitmapByte));
+                const quint8 mask =
+                    static_cast<quint8>(1U << (sector % 8));
+
+                if ((bitmap & mask) == 0)
+                    continue;
+
+                bam[bitmapByte] =
+                    static_cast<char>(bitmap & static_cast<quint8>(~mask));
+
+                const quint8 freeCount =
+                    static_cast<quint8>(bam.at(trackBamOffset));
+
+                if (freeCount == 0)
+                {
+                    m_lastError = QStringLiteral("Ungültige BAM: freier Sektor ohne freien Zähler.");
+                    setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+                    return false;
+                }
+
+                bam[trackBamOffset] = static_cast<char>(freeCount - 1);
+
+                allocatedSectors.append(qMakePair(
+                    static_cast<quint8>(track),
+                    static_cast<quint8>(sector)));
+
+                sectorFound = true;
+                break;
+            }
+        }
+
+        if (!sectorFound)
+        {
+            m_lastError = QStringLiteral("Die Disk ist voll.");
+            setDosStatus(72, QByteArrayLiteral("DISK FULL"));
+            return false;
+        }
+    }
+
+    if (freeDirectoryOffset < 0)
+    {
+        bool directorySectorFound = false;
+        quint8 newDirectoryTrack = 0;
+        quint8 newDirectorySector = 0;
+
+        for (int track = 1; track <= 35 && !directorySectorFound; ++track)
+        {
+            if (track == 18)
+                continue;
+
+            const int trackBamOffset = 4 + ((track - 1) * 4);
+
+            for (int sector = 0; sector < sectorsOnTrack(track); ++sector)
+            {
+                const int bitmapByte = trackBamOffset + 1 + (sector / 8);
+                const quint8 bitmap =
+                    static_cast<quint8>(bam.at(bitmapByte));
+                const quint8 mask =
+                    static_cast<quint8>(1U << (sector % 8));
+
+                if ((bitmap & mask) == 0)
+                    continue;
+
+                bam[bitmapByte] =
+                    static_cast<char>(bitmap & static_cast<quint8>(~mask));
+
+                const quint8 freeCount =
+                    static_cast<quint8>(bam.at(trackBamOffset));
+
+                if (freeCount == 0)
+                {
+                    m_lastError = QStringLiteral("Ungültige BAM.");
+                    setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+                    return false;
+                }
+
+                bam[trackBamOffset] = static_cast<char>(freeCount - 1);
+
+                newDirectoryTrack = static_cast<quint8>(track);
+                newDirectorySector = static_cast<quint8>(sector);
+                directorySectorFound = true;
+                break;
+            }
+        }
+
+        if (!directorySectorFound)
+        {
+            m_lastError = QStringLiteral("Kein Platz für einen Directory-Sektor.");
+            setDosStatus(72, QByteArrayLiteral("DISK FULL"));
+            return false;
+        }
+
+        const int previousOffset =
+            sectorOffset(lastDirectoryTrack, lastDirectorySector);
+        const int newOffset =
+            sectorOffset(newDirectoryTrack, newDirectorySector);
+
+        if (previousOffset < 0 || newOffset < 0)
+            return false;
+
+        workingImage[previousOffset] = static_cast<char>(newDirectoryTrack);
+        workingImage[previousOffset + 1] = static_cast<char>(newDirectorySector);
+
+        QByteArray newDirectory(256, '\0');
+        newDirectory[0] = 0;
+        newDirectory[1] = static_cast<char>(0xFF);
+
+        workingImage.replace(newOffset, 256, newDirectory);
+        freeDirectoryOffset = newOffset + 2;
+    }
+
+    int dataPosition = 0;
+
+    for (int sectorIndex = 0; sectorIndex < allocatedSectors.size(); ++sectorIndex)
+    {
+        const quint8 track = allocatedSectors.at(sectorIndex).first;
+        const quint8 sector = allocatedSectors.at(sectorIndex).second;
+
+        const int offset = sectorOffset(track, sector);
+
+        if (offset < 0 || offset + 256 > workingImage.size())
+            return false;
+
+        QByteArray sectorData(256, '\0');
+
+        const int remaining = data.size() - dataPosition;
+        const int payloadSize = qMin(254, remaining);
+
+        if (sectorIndex + 1 < allocatedSectors.size())
+        {
+            sectorData[0] =
+                static_cast<char>(allocatedSectors.at(sectorIndex + 1).first);
+            sectorData[1] =
+                static_cast<char>(allocatedSectors.at(sectorIndex + 1).second);
+        }
+        else
+        {
+            sectorData[0] = 0;
+            sectorData[1] = static_cast<char>(payloadSize + 1);
+        }
+
+        sectorData.replace(2, payloadSize, data.mid(dataPosition, payloadSize));
+        dataPosition += payloadSize;
+
+        workingImage.replace(offset, 256, sectorData);
+    }
+
+    QByteArray directoryEntry(32, static_cast<char>(0xA0));
+
+    directoryEntry[0] = static_cast<char>(0x82);
+    directoryEntry[1] = static_cast<char>(allocatedSectors.first().first);
+    directoryEntry[2] = static_cast<char>(allocatedSectors.first().second);
+
+    for (int index = 0; index < normalizedName.size(); ++index)
+        directoryEntry[3 + index] = normalizedName.at(index);
+
+    const quint16 blockCount =
+        static_cast<quint16>(allocatedSectors.size());
+
+    directoryEntry[28] = static_cast<char>(blockCount & 0xFF);
+    directoryEntry[29] = static_cast<char>((blockCount >> 8) & 0xFF);
+
+    workingImage.replace(freeDirectoryOffset, 32, directoryEntry);
+    workingImage.replace(bamOffset, 256, bam);
+
+    m_imageData = workingImage;
+    m_imageModified = true;
+
+    for (int sectorIndex = 0; sectorIndex < allocatedSectors.size(); ++sectorIndex)
+    {
+        recordSectorAccess(
+            SectorAccessOperation::Write,
+            allocatedSectors.at(sectorIndex).first,
+            allocatedSectors.at(sectorIndex).second,
+            true,
+            QString());
+    }
+
+    setDosStatus(0, QByteArrayLiteral("OK"));
+    return true;
+}
+

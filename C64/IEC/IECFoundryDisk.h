@@ -69,6 +69,7 @@ public:
 
     bool readSector(quint8 track, quint8 sector, QByteArray& data);
     bool writeSector(quint8 track, quint8 sector, const QByteArray& data);
+    bool savePrgFile(const QByteArray& fileName, const QByteArray& data);
 
     bool createDirectoryProgram(QByteArray& program);
     bool openFile(const QByteArray& fileName, FileOpenResult& result);
