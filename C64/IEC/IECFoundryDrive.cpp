@@ -329,8 +329,13 @@ void IECFoundryDrive::processEvent(
             break;
 
         if (ptrChannelState->type == ChannelType::File &&
-            ptrChannelState->saveNameReceived &&
-            ptrChannelState->writingFile)
+            ptrChannelState->relativeFile)
+        {
+            ptrChannelState->inputBuffer.append(static_cast<char>(event.value));
+        }
+        else if (ptrChannelState->type == ChannelType::File &&
+                 ptrChannelState->saveNameReceived &&
+                 ptrChannelState->writingFile)
         {
             QByteArray byte;
             byte.append(static_cast<char>(event.value));
@@ -359,11 +364,93 @@ void IECFoundryDrive::processEvent(
 
         if (ptrChannelState->type == ChannelType::File)
         {
+            // Ein REL-Datensatz wird mit UNLISTEN abgeschlossen.
+            if (ptrChannelState->relativeFile)
+            {
+                if (!ptrChannelState->inputBuffer.isEmpty())
+                {
+                    QByteArray data = ptrChannelState->inputBuffer;
+                    ptrChannelState->inputBuffer.clear();
+
+                    // PRINT# hängt normalerweise ein CR an.
+                    if (!data.isEmpty() &&
+                        static_cast<quint8>(data.back()) == 0x0D)
+                    {
+                        data.chop(1);
+                    }
+
+                    const int writePosition =
+                        static_cast<int>(ptrChannelState->relativeBytePosition) - 1;
+
+                    if (writePosition < 0 ||
+                        writePosition >= ptrChannelState->relativeRecordLength ||
+                        data.size() > ptrChannelState->relativeRecordLength - writePosition)
+                    {
+                        ptrDisk->setDosStatus(70, QByteArrayLiteral("NO CHANNEL"));
+                        break;
+                    }
+
+                    QByteArray record(
+                        ptrChannelState->relativeRecordLength,
+                        '\0');
+
+                    // Bei einem Schreibzugriff mitten im Datensatz müssen
+                    // die übrigen Bytes erhalten bleiben.
+                    if (writePosition > 0)
+                    {
+                        if (!ptrDisk->readRelativeRecord(
+                                ptrChannelState->fileName,
+                                ptrChannelState->relativeRecordNumber,
+                                record))
+                        {
+                            record.fill('\0');
+                        }
+
+                        // Ein bisher leerer Datensatz wird durch einen
+                        // Schreibzugriff innerhalb des Datensatzes gültig.
+                        if (!record.isEmpty() &&
+                            static_cast<quint8>(record.at(0)) == 0xFF)
+                        {
+                            record[0] = '\0';
+                        }
+                    }
+
+                    // CHR$(255) an Position 1 markiert einen leeren
+                    // Datensatz und wird vom Disk-Layer entsprechend erkannt.
+                    if (writePosition == 0 &&
+                        !data.isEmpty() &&
+                        static_cast<quint8>(data.at(0)) == 0xFF)
+                    {
+                        record.fill('\0');
+                        record[0] = static_cast<char>(0xFF);
+                    }
+                    else if (!data.isEmpty())
+                    {
+                        record.replace(writePosition, data.size(), data);
+                    }
+
+                    if (ptrDisk->writeRelativeRecord(
+                            ptrChannelState->fileName,
+                            ptrChannelState->relativeRecordNumber,
+                            record))
+                    {
+                        if (ptrChannelState->relativeRecordNumber < 65535)
+                            ++ptrChannelState->relativeRecordNumber;
+
+                        ptrChannelState->relativeBytePosition = 1;
+                        ptrChannelState->relativeRecordBuffer.clear();
+                        ptrChannelState->relativeRecordBufferPosition = 0;
+                    }
+                }
+
+                break;
+            }
+
             if (!ptrChannelState->saveNameReceived)
             {
-                QByteArray fileSpecification =
-                    ptrChannelState->inputBuffer.trimmed();
-
+                // Nicht trimmen: Das letzte Parameterbyte kann die binäre
+                // Record-Länge aus CHR$(...) sein.
+                QByteArray fileSpecification = ptrChannelState->inputBuffer;
                 ptrChannelState->inputBuffer.clear();
 
                 while (!fileSpecification.isEmpty() &&
@@ -371,13 +458,6 @@ void IECFoundryDrive::processEvent(
                         fileSpecification.at(0) == ' '))
                 {
                     fileSpecification.remove(0, 1);
-                }
-
-                while (!fileSpecification.isEmpty() &&
-                       (fileSpecification.endsWith('"') ||
-                        fileSpecification.endsWith(' ')))
-                {
-                    fileSpecification.chop(1);
                 }
 
                 const QList<QByteArray> parameters =
@@ -432,10 +512,13 @@ void IECFoundryDrive::processEvent(
                 bool sequentialFile = false;
                 bool readMode = false;
                 bool writeMode = false;
+                bool relativeRequested = false;
+                quint8 requestedRecordLength = 0;
 
                 for (int index = 1; index < parameters.size(); ++index)
                 {
-                    QByteArray parameter = parameters.at(index).trimmed();
+                    const QByteArray rawParameter = parameters.at(index);
+                    QByteArray parameter = rawParameter.trimmed();
 
                     if (parameter.startsWith('"'))
                         parameter.remove(0, 1);
@@ -446,11 +529,83 @@ void IECFoundryDrive::processEvent(
                     parameter = parameter.toUpper();
 
                     if (parameter == QByteArrayLiteral("S"))
+                    {
                         sequentialFile = true;
+                    }
                     else if (parameter == QByteArrayLiteral("R"))
+                    {
                         readMode = true;
+                    }
                     else if (parameter == QByteArrayLiteral("W"))
+                    {
                         writeMode = true;
+                    }
+                    else if (parameter == QByteArrayLiteral("L"))
+                    {
+                        if (index + 1 >= parameters.size() ||
+                            parameters.at(index + 1).size() != 1)
+                        {
+                            ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+                            break;
+                        }
+
+                        requestedRecordLength =
+                            static_cast<quint8>(parameters.at(index + 1).at(0));
+
+                        relativeRequested = true;
+                        ++index;
+                    }
+                }
+
+                if (relativeRequested)
+                {
+                    if (replaceExistingFile ||
+                        sequentialFile ||
+                        (readMode && writeMode) ||
+                        requestedRecordLength == 0 ||
+                        requestedRecordLength > 254)
+                    {
+                        ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+                        break;
+                    }
+
+                    IECFoundryDisk::RelativeFileInfo relativeInfo;
+
+                    if (!ptrDisk->openRelativeFile(
+                            fileName,
+                            requestedRecordLength,
+                            relativeInfo))
+                    {
+                        break;
+                    }
+
+                    ptrChannelState->relativeFile = true;
+                    ptrChannelState->saveNameReceived = true;
+                    ptrChannelState->relativeRecordLength = relativeInfo.recordLength;
+                    ptrChannelState->relativeRecordNumber = 1;
+                    ptrChannelState->relativeBytePosition = 1;
+                    ptrChannelState->relativeRecordBuffer.clear();
+                    ptrChannelState->relativeRecordBufferPosition = 0;
+
+                    break;
+                }
+
+                // Auch eine bereits vorhandene REL-Datei kann ohne
+                // erneutes ,L,RecordLength geöffnet werden.
+                IECFoundryDisk::RelativeFileInfo relativeInfo;
+
+                if (!replaceExistingFile &&
+                    !sequentialFile &&
+                    ptrDisk->openRelativeFile(fileName, 0, relativeInfo))
+                {
+                    ptrChannelState->relativeFile = true;
+                    ptrChannelState->saveNameReceived = true;
+                    ptrChannelState->relativeRecordLength = relativeInfo.recordLength;
+                    ptrChannelState->relativeRecordNumber = 1;
+                    ptrChannelState->relativeBytePosition = 1;
+                    ptrChannelState->relativeRecordBuffer.clear();
+                    ptrChannelState->relativeRecordBufferPosition = 0;
+                    break;
                 }
 
                 if (readMode && writeMode)
@@ -577,6 +732,16 @@ void IECFoundryDrive::processEvent(
                 break;
             }
 
+            if (ptrChannelState->relativeFile)
+            {
+                prepareNextRelativeRecordByte(
+                    ptrDisk,
+                    *ptrChannelState,
+                    response);
+
+                break;
+            }
+
             // Datei nur beim ersten TALK öffnen.
             // Bei weiteren TALK-Vorgängen bleibt die aktuelle Position erhalten.
             if (!ptrChannelState->fileReadInitialized)
@@ -608,9 +773,20 @@ void IECFoundryDrive::processEvent(
         if (event.mode == IECProtocolEvent::Mode::Talk)
         {
             if (ptrChannelState->type == ChannelType::BlockRead)
+            {
                 prepareNextBlockReadByte(*ptrChannelState, response);
+            }
+            else if (ptrChannelState->relativeFile)
+            {
+                prepareNextRelativeRecordByte(
+                    ptrDisk,
+                    *ptrChannelState,
+                    response);
+            }
             else if (ptrChannelState->readingFile)
+            {
                 prepareNextFileBlock(ptrDisk, *ptrChannelState, response);
+            }
         }
         break;
 
@@ -767,6 +943,82 @@ void IECFoundryDrive::processDosCommand(
 {
     if (ptrDisk == nullptr)
         return;
+
+    // REL Position:
+    // P + CHR$(channel + 96) + record low + record high [+ position]
+    // Das Kommando ist binär und darf nicht vorher normalisiert werden.
+    if (!command.isEmpty() && command.at(0) == 'P')
+    {
+        if (command.size() != 4 && command.size() != 5)
+        {
+            ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return;
+        }
+
+        const quint8 channelCode =
+            static_cast<quint8>(command.at(1));
+
+        if (channelCode < 96 || channelCode > 110)
+        {
+            ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return;
+        }
+
+        const quint8 channel =
+            static_cast<quint8>(channelCode - 96);
+
+        ChannelState* ptrDataChannelState =
+            findChannelState(deviceNumber, channel);
+
+        if (ptrDataChannelState == nullptr ||
+            !ptrDataChannelState->opened ||
+            !ptrDataChannelState->relativeFile)
+        {
+            ptrDisk->setDosStatus(70, QByteArrayLiteral("NO CHANNEL"));
+            return;
+        }
+
+        const quint16 recordNumber =
+            static_cast<quint8>(command.at(2)) |
+            (static_cast<quint16>(
+                 static_cast<quint8>(command.at(3))) << 8);
+
+        const quint8 bytePosition =
+            command.size() == 5
+                ? static_cast<quint8>(command.at(4))
+                : 1;
+
+        if (recordNumber == 0 ||
+            bytePosition == 0 ||
+            bytePosition > ptrDataChannelState->relativeRecordLength)
+        {
+            ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return;
+        }
+
+        ptrDataChannelState->relativeRecordNumber = recordNumber;
+        ptrDataChannelState->relativeBytePosition = bytePosition;
+        ptrDataChannelState->relativeRecordBuffer.clear();
+        ptrDataChannelState->relativeRecordBufferPosition = 0;
+
+        // Die Positionierung selbst bleibt auch dann gültig, wenn der
+        // Datensatz noch nicht existiert. DOS meldet dafür Status 50.
+        QByteArray record;
+
+        if (ptrDisk->readRelativeRecord(
+                ptrDataChannelState->fileName,
+                recordNumber,
+                record))
+        {
+            ptrDisk->setDosStatus(0, QByteArrayLiteral("OK"));
+        }
+        else
+        {
+            ptrDisk->setDosStatus(50, QByteArrayLiteral("RECORD NOT PRESENT"));
+        }
+
+        return;
+    }
 
     const QByteArray normalizedCommand = command.trimmed().toUpper();
 
@@ -929,6 +1181,84 @@ bool IECFoundryDrive::prepareNextBlockReadByte(
     ++channelState.bufferPosition;
 
     response.lastBlock = channelState.bufferPosition >= channelState.blockBuffer.size();
+
+    return true;
+}
+
+bool IECFoundryDrive::prepareNextRelativeRecordByte(
+    IECFoundryDisk* ptrDisk,
+    ChannelState& channelState,
+    IECProtocolResponse& response)
+{
+    if (ptrDisk == nullptr ||
+        !channelState.relativeFile ||
+        channelState.relativeRecordLength == 0 ||
+        channelState.relativeRecordNumber == 0)
+    {
+        return false;
+    }
+
+    if (channelState.relativeRecordBuffer.isEmpty())
+    {
+        QByteArray record;
+
+        if (!ptrDisk->readRelativeRecord(
+                channelState.fileName,
+                channelState.relativeRecordNumber,
+                record))
+        {
+            return false;
+        }
+
+        if (record.size() != channelState.relativeRecordLength)
+        {
+            ptrDisk->setDosStatus(66, QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"));
+            return false;
+        }
+
+        if (channelState.relativeBytePosition == 0 ||
+            channelState.relativeBytePosition > channelState.relativeRecordLength)
+        {
+            ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return false;
+        }
+
+        channelState.relativeRecordBuffer = record;
+        channelState.relativeRecordBufferPosition =
+            static_cast<int>(channelState.relativeBytePosition) - 1;
+    }
+
+    if (channelState.relativeRecordBufferPosition < 0 ||
+        channelState.relativeRecordBufferPosition >= channelState.relativeRecordBuffer.size())
+    {
+        channelState.relativeRecordBuffer.clear();
+        channelState.relativeRecordBufferPosition = 0;
+        ptrDisk->setDosStatus(50, QByteArrayLiteral("RECORD NOT PRESENT"));
+        return false;
+    }
+
+    response.type = IECProtocolResponse::Type::SendData;
+    response.data = channelState.relativeRecordBuffer.mid(
+        channelState.relativeRecordBufferPosition,
+        1);
+
+    ++channelState.relativeRecordBufferPosition;
+    ++channelState.relativeBytePosition;
+
+    response.lastBlock =
+        channelState.relativeRecordBufferPosition >=
+        channelState.relativeRecordBuffer.size();
+
+    if (response.lastBlock)
+    {
+        channelState.relativeRecordBuffer.clear();
+        channelState.relativeRecordBufferPosition = 0;
+
+        if (channelState.relativeRecordNumber < 65535)
+            ++channelState.relativeRecordNumber;
+
+        channelState.relativeBytePosition = 1;
+    }
 
     return true;
 }

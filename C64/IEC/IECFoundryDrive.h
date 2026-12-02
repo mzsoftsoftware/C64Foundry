@@ -57,18 +57,25 @@ private:
         bool saveNameReceived = false;
         bool writingFile = false;
         bool sequentialWrite = false;
+        bool relativeFile = false;
         QByteArray fileName;
         QByteArray inputBuffer;
         QByteArray blockBuffer;
         QByteArray fileBuffer;
+        QByteArray relativeRecordBuffer;
         int fileBufferPosition = 0;
+        int relativeRecordBufferPosition = 0;
         bool fileReadLastBlock = false;
         quint8 fileNextTrack = 0;
         quint8 fileNextSector = 0;
+        quint8 relativeRecordLength = 0;
+        quint8 relativeBytePosition = 1;
+        quint16 relativeRecordNumber = 1;
         quint8 currentTrack = 0;
         quint8 currentSector = 0;
         int bufferPosition = 0;
     };
+
     struct DiskChannelState
     {
         QList<ChannelState> channels;
@@ -80,6 +87,7 @@ private:
     bool prepareNextFileBlock(IECFoundryDisk* ptrDisk, ChannelState& channelState, IECProtocolResponse& response);
     void processDosCommand(quint8 deviceNumber, IECFoundryDisk* ptrDisk, const QByteArray& command);
     bool prepareNextBlockReadByte(ChannelState& channelState, IECProtocolResponse& response);
+    bool prepareNextRelativeRecordByte(IECFoundryDisk* ptrDisk, ChannelState& channelState, IECProtocolResponse& response);
 
 private:
     IECFoundryDriveConfiguration m_configuration;

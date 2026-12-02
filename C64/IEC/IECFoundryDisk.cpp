@@ -2179,7 +2179,7 @@ bool IECFoundryDisk::openRelativeFile(
         return false;
     }
 
-    if (requestedRecordLength == 0 || requestedRecordLength > 254)
+    if (requestedRecordLength > 254)
     {
         setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
         return false;
@@ -2193,6 +2193,12 @@ bool IECFoundryDisk::openRelativeFile(
         if (fileNameExists(normalizeDiskFileName(fileName)))
         {
             setDosStatus(64, QByteArrayLiteral("FILE TYPE MISMATCH"));
+            return false;
+        }
+
+        if (requestedRecordLength == 0)
+        {
+            setDosStatus(62, QByteArrayLiteral("FILE NOT FOUND"));
             return false;
         }
 
@@ -2212,7 +2218,17 @@ bool IECFoundryDisk::openRelativeFile(
 
         const QByteArray normalizedName = normalizeDiskFileName(fileName);
 
-        for (int index = 0; index < normalizedName.size() && index < 16; ++index)
+        if (normalizedName.isEmpty() || normalizedName.size() > 16)
+        {
+            QList<QPair<quint8, quint8>> allocatedSectors;
+            allocatedSectors.append(qMakePair(sideTrack, sideSector));
+            releaseDiskSectors(allocatedSectors);
+
+            setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return false;
+        }
+
+        for (int index = 0; index < normalizedName.size(); ++index)
             directoryEntry[3 + index] = normalizedName.at(index);
 
         directoryEntry[19] = static_cast<char>(sideTrack);
@@ -2228,8 +2244,13 @@ bool IECFoundryDisk::openRelativeFile(
         sideData[5] = static_cast<char>(sideSector);
 
         const int sideOffset = sectorOffset(sideTrack, sideSector);
+
         if (sideOffset < 0 || sideOffset + 256 > m_imageData.size())
         {
+            QList<QPair<quint8, quint8>> allocatedSectors;
+            allocatedSectors.append(qMakePair(sideTrack, sideSector));
+            releaseDiskSectors(allocatedSectors);
+
             setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
             return false;
         }
@@ -2238,14 +2259,26 @@ bool IECFoundryDisk::openRelativeFile(
         m_imageData.replace(directoryEntryPosition, 32, directoryEntry);
         m_imageModified = true;
 
-        recordSectorAccess(SectorAccessOperation::Write, sideTrack, sideSector, true, QString());
+        recordSectorAccess(
+            SectorAccessOperation::Write,
+            sideTrack,
+            sideSector,
+            true,
+            QString());
     }
     else
     {
         const quint8 existingLength =
             static_cast<quint8>(directoryEntry.at(21));
 
-        if (existingLength != requestedRecordLength)
+        if (existingLength == 0 || existingLength > 254)
+        {
+            setDosStatus(66, QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"));
+            return false;
+        }
+
+        if (requestedRecordLength != 0 &&
+            existingLength != requestedRecordLength)
         {
             setDosStatus(70, QByteArrayLiteral("NO CHANNEL"));
             return false;
