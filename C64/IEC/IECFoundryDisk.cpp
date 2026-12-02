@@ -963,7 +963,7 @@ void IECFoundryDisk::setDosStatus(
 }
 
 
-QByteArray IECFoundryDisk::takeDosStatus()
+QByteArray IECFoundryDisk::dosStatusText() const
 {
     QByteArray status;
 
@@ -976,11 +976,18 @@ QByteArray IECFoundryDisk::takeDosStatus()
     status.append(QByteArray::number(static_cast<int>(m_dosStatusSector)).rightJustified(2, '0'));
     status.append('\r');
 
+    return status;
+}
+
+
+QByteArray IECFoundryDisk::takeDosStatus()
+{
+    const QByteArray status = dosStatusText();
+
     setDosStatus(0, QByteArrayLiteral("OK"));
 
     return status;
 }
-
 
 bool IECFoundryDisk::savePrgFile(
     const QByteArray& fileName,
@@ -2444,8 +2451,23 @@ bool IECFoundryDisk::writeRelativeRecord(
     return true;
 }
 
-
 bool IECFoundryDisk::validateDisk()
+{
+    qDebug().noquote()
+    << "DISK VALIDATE START:"
+    << imageFileName();
+
+    const bool result = validateDiskInternal();
+
+    qDebug().noquote()
+        << "DISK VALIDATE RESULT:"
+        << (result ? "OK" : "ERROR")
+        << dosStatusText().trimmed();
+
+    return result;
+}
+
+bool IECFoundryDisk::validateDiskInternal()
 {
     m_lastError.clear();
 
@@ -2602,6 +2624,15 @@ bool IECFoundryDisk::validateDisk()
             const QByteArray directoryEntry =
                 directorySectorData.mid(entryOffset, 32);
 
+            const QByteArray fileName =
+                directoryEntry.mid(3, 16).trimmed();
+
+            qDebug().noquote()
+                << "DISK VALIDATE ENTRY:"
+                << "Name=" << QString::fromLatin1(fileName)
+                << "Type=" << QString::number(fileType, 16)
+                << "Directory=" << directoryTrack << directorySector;
+
             if (fileTypeId == 4)
             {
                 QList<QPair<quint8, quint8>> sideSectors;
@@ -2653,6 +2684,12 @@ bool IECFoundryDisk::validateDisk()
 
             quint8 fileSector =
                 static_cast<quint8>(directoryEntry.at(2));
+
+            qDebug().noquote()
+                << "DISK VALIDATE FILE START:"
+                << QString::fromLatin1(fileName)
+                << "Track=" << fileTrack
+                << "Sector=" << fileSector;
 
             QSet<quint16> visitedFileSectors;
 

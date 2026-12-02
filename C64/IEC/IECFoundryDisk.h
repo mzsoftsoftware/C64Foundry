@@ -90,6 +90,7 @@ public:
 
     void setDosStatus(quint8 code, const QByteArray& message, quint8 track = 0, quint8 sector = 0);
     QByteArray takeDosStatus();
+    QByteArray dosStatusText() const;
 
     bool beginFileWrite(quint8 channel, const QByteArray& fileName, bool sequential, bool replaceExisting = false);
     bool appendFileWriteData(quint8 channel, const QByteArray& data);
@@ -144,6 +145,9 @@ private:
     bool fileNameExists(const QByteArray& fileName) const;
     bool findExistingFileEntry(const QByteArray& fileName, int& directoryEntryPosition, QList<QPair<quint8, quint8>>& sectors) const;
     bool releaseDiskSectors(const QList<QPair<quint8, quint8>>& sectors);
+
+    bool validateDiskInternal();
+
 
 private:
     DiskId m_diskId = 0;

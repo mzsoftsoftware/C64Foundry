@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QList>
 #include <QString>
+#include <QtGlobal>
 
 #include "IECDevice.h"
 #include "IECFoundryDriveConfiguration.h"
@@ -90,6 +91,7 @@ private:
     void processDosCommand(quint8 deviceNumber, IECFoundryDisk* ptrDisk, const QByteArray& command);
     bool prepareNextBlockReadByte(ChannelState& channelState, IECProtocolResponse& response);
     bool prepareNextRelativeRecordByte(IECFoundryDisk* ptrDisk, ChannelState& channelState, IECProtocolResponse& response);
+    void processDosCommandInternal(quint8 deviceNumber, IECFoundryDisk* ptrDisk, const QByteArray& command);
 
 private:
     IECFoundryDriveConfiguration m_configuration;
@@ -97,4 +99,6 @@ private:
     QList<DiskChannelState> m_channelStates;
     IECDeviceEventList m_events;
     DiskId m_nextDiskId = 1;
+    quint64 m_dosCommandSequence = 0;
+    quint64 m_lastDosCommandSequence = 0;
 };

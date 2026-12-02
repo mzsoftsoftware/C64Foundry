@@ -4,6 +4,7 @@
 
 #include <QSharedPointer>
 #include <QQueue>
+#include <QDebug>
 
 
 IECFoundryDrive::IECFoundryDrive(const DeviceId id)
@@ -311,6 +312,13 @@ void IECFoundryDrive::processEvent(
         ptrChannelState->type = event.secondaryAddress == 15
                                     ? ChannelType::DosCommand
                                     : ChannelType::File;
+        if (event.secondaryAddress == 15)
+        {
+            qDebug().noquote()
+            << "DOS CHANNEL OPEN:"
+            << "Device=" << event.deviceNumber
+            << "SA=" << event.secondaryAddress;
+        }
         break;
 
     case IECProtocolEvent::Type::Close:
@@ -328,6 +336,19 @@ void IECFoundryDrive::processEvent(
     case IECProtocolEvent::Type::ByteReceived:
         if (event.mode != IECProtocolEvent::Mode::Listen)
             break;
+
+        if (ptrChannelState->type == ChannelType::DosCommand)
+        {
+            qDebug().noquote()
+            << "DOS BYTE RX:"
+            << "Device=" << event.deviceNumber
+            << "SA=" << event.secondaryAddress
+            << "Value=" << QStringLiteral("%1").arg(event.value, 2, 16, QLatin1Char('0'))
+            << "Character="
+            << (QChar(event.value).isPrint()
+                    ? QString(QChar(event.value))
+                    : QStringLiteral("."));
+        }
 
         // Direkter 256-Byte-Pufferkanal "#".
         if (ptrChannelState->directBuffer)
@@ -375,6 +396,16 @@ void IECFoundryDrive::processEvent(
         break;
 
     case IECProtocolEvent::Type::EndOfTransmission:
+        if (ptrChannelState->type == ChannelType::DosCommand)
+        {
+            qDebug().noquote()
+            << "DOS COMMAND END:"
+            << "Device=" << event.deviceNumber
+            << "SA=" << event.secondaryAddress
+            << "Mode=" << static_cast<int>(event.mode)
+            << "Bytes=" << ptrChannelState->inputBuffer.size()
+            << "Command=" << QString::fromLatin1(ptrChannelState->inputBuffer);
+        }
         if (event.mode != IECProtocolEvent::Mode::Listen)
             break;
 
@@ -736,6 +767,12 @@ void IECFoundryDrive::processEvent(
             if (!ptrDisk->imageValid())
                 ptrDisk->setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
 
+            qDebug().noquote()
+                << "DOS STATUS TX:"
+                << "Sequence=" << m_lastDosCommandSequence
+                << "Device=" << event.deviceNumber
+                << "Status=" << ptrDisk->dosStatusText().trimmed();
+
             response.type = IECProtocolResponse::Type::SendData;
             response.data = ptrDisk->takeDosStatus();
             response.lastBlock = true;
@@ -1009,8 +1046,40 @@ bool IECFoundryDrive::prepareNextFileBlock(
     return true;
 }
 
-
 void IECFoundryDrive::processDosCommand(
+    const quint8 deviceNumber,
+    IECFoundryDisk* ptrDisk,
+    const QByteArray& command)
+{
+    ++m_dosCommandSequence;
+    m_lastDosCommandSequence = m_dosCommandSequence;
+
+    qDebug().noquote()
+        << "DOS CMD RX:"
+        << "Sequence=" << m_dosCommandSequence
+        << "Device=" << deviceNumber
+        << "Command=" << QString::fromLatin1(command);
+
+    if (ptrDisk == nullptr)
+    {
+        qDebug().noquote()
+        << "DOS CMD RESULT:"
+        << "Sequence=" << m_dosCommandSequence
+        << "ERROR: Disk pointer is null";
+
+        return;
+    }
+
+    processDosCommandInternal(deviceNumber, ptrDisk, command);
+
+    qDebug().noquote()
+        << "DOS CMD RESULT:"
+        << "Sequence=" << m_dosCommandSequence
+        << "Command=" << QString::fromLatin1(command)
+        << "Status=" << ptrDisk->dosStatusText().trimmed();
+}
+
+void IECFoundryDrive::processDosCommandInternal(
     const quint8 deviceNumber,
     IECFoundryDisk* ptrDisk,
     const QByteArray& command)
