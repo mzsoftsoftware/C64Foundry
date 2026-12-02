@@ -277,6 +277,7 @@ void IECFoundryDrive::reset()
 }
 
 
+
 void IECFoundryDrive::processEvent(
     const IECProtocolEvent& event,
     IECProtocolResponse& response)
@@ -741,6 +742,12 @@ void IECFoundryDrive::processEvent(
             break;
         }
 
+        // NEU:
+        // Ein direkter "#" Kanal ist ausschließlich ein Pufferkanal.
+        // Er darf niemals als normale Datei geöffnet bzw. gelesen werden.
+        if (ptrChannelState->directBuffer)
+            break;
+
         if (ptrChannelState->type == ChannelType::BlockRead)
         {
             ptrChannelState->readingFile = false;
@@ -832,6 +839,12 @@ void IECFoundryDrive::processEvent(
     case IECProtocolEvent::Type::RequestNextDataBlock:
         if (event.mode == IECProtocolEvent::Mode::Talk)
         {
+            // NEU:
+            // Auch Folgeanforderungen dürfen keinen Datenstrom
+            // für einen direkten "#" Pufferkanal starten.
+            if (ptrChannelState->directBuffer)
+                break;
+
             if (ptrChannelState->type == ChannelType::BlockRead)
             {
                 prepareNextBlockReadByte(*ptrChannelState, response);
