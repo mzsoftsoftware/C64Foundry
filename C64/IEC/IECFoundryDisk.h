@@ -2,6 +2,8 @@
 
 #include <QByteArray>
 #include <QQueue>
+#include <QHash>
+#include <QPair>
 #include <QString>
 #include <QtGlobal>
 
@@ -81,6 +83,11 @@ public:
     void setDosStatus(quint8 code, const QByteArray& message, quint8 track = 0, quint8 sector = 0);
     QByteArray takeDosStatus();
 
+    bool beginFileWrite(quint8 channel, const QByteArray& fileName, bool sequential);
+    bool appendFileWriteData(quint8 channel, const QByteArray& data);
+    bool finishFileWrite(quint8 channel);
+    void cancelFileWrite(quint8 channel);
+
 private:
     static int sectorsOnTrack(int track);
     static int sectorOffset(int track, int sector);
@@ -97,6 +104,21 @@ private:
     void recordImageEvent(IECDriveImageEvent::Type type, const QString& fileName = QString(), const QString& errorMessage = QString());
     void recordSectorAccess(SectorAccessOperation operation, quint8 track, quint8 sector, bool success, const QString& errorMessage);
     bool readSectorInternal(quint8 track, quint8 sector, QByteArray& data, bool recordAccess);
+
+    struct FileWriteState
+    {
+        QByteArray fileName;
+        QByteArray buffer;
+        QList<QPair<quint8, quint8>> sectors;
+        quint32 dataSize = 0;
+        bool sequential = false;
+    };
+
+    bool allocateWriteSector(quint8& track, quint8& sector);
+    bool writeFileWriteSector(const FileWriteState& state, quint8 nextTrack, quint8 nextSector, bool last);
+    bool releaseFileWriteSectors(const FileWriteState& state);
+    bool findDirectoryEntryPosition(int& entryPosition);
+    bool fileNameExists(const QByteArray& fileName) const;
 
 private:
     DiskId m_diskId = 0;
@@ -118,4 +140,6 @@ private:
     QByteArray m_dosStatusMessage = QByteArrayLiteral("OK");
     quint8 m_dosStatusTrack = 0;
     quint8 m_dosStatusSector = 0;
+
+    QHash<quint8, FileWriteState> m_fileWriteStates;
 };

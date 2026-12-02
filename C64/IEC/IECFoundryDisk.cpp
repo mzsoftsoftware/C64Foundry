@@ -1300,3 +1300,405 @@ bool IECFoundryDisk::savePrgFile(
     return true;
 }
 
+bool IECFoundryDisk::beginFileWrite(const quint8 channel, const QByteArray& fileName, const bool sequential)
+{
+    m_lastError.clear();
+
+    if (!imageValid())
+    {
+        setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
+        return false;
+    }
+
+    if (channel >= 15 || m_fileWriteStates.size() >= 4 || m_fileWriteStates.contains(channel))
+    {
+        setDosStatus(70, QByteArrayLiteral("NO CHANNEL"));
+        return false;
+    }
+
+    const QByteArray normalizedName = normalizeDiskFileName(fileName);
+
+    if (normalizedName.isEmpty() || normalizedName.size() > 16)
+    {
+        setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+        return false;
+    }
+
+    for (int index = 0; index < normalizedName.size(); ++index)
+    {
+        const quint8 character = static_cast<quint8>(normalizedName.at(index));
+
+        if (character < 0x20 || character == 0x22 || character == 0x2A ||
+            character == 0x3F || character == 0x3A)
+        {
+            setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return false;
+        }
+    }
+
+    if (fileNameExists(normalizedName))
+    {
+        setDosStatus(63, QByteArrayLiteral("FILE EXISTS"));
+        return false;
+    }
+
+    for (auto iterator = m_fileWriteStates.constBegin(); iterator != m_fileWriteStates.constEnd(); ++iterator)
+    {
+        if (iterator.value().fileName == normalizedName)
+        {
+            setDosStatus(63, QByteArrayLiteral("FILE EXISTS"));
+            return false;
+        }
+    }
+
+    FileWriteState state;
+    state.fileName = normalizedName;
+    state.sequential = sequential;
+
+    m_fileWriteStates.insert(channel, state);
+
+    setDosStatus(0, QByteArrayLiteral("OK"));
+    return true;
+}
+
+
+bool IECFoundryDisk::allocateWriteSector(quint8& track, quint8& sector)
+{
+    const int bamOffset = sectorOffset(18, 0);
+
+    if (bamOffset < 0 || bamOffset + 256 > m_imageData.size())
+    {
+        setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+        return false;
+    }
+
+    QByteArray bam = m_imageData.mid(bamOffset, 256);
+
+    for (int currentTrack = 1; currentTrack <= 35; ++currentTrack)
+    {
+        if (currentTrack == 18)
+            continue;
+
+        const int trackBamOffset = 4 + ((currentTrack - 1) * 4);
+
+        if (trackBamOffset + 3 >= bam.size())
+            continue;
+
+        for (int currentSector = 0; currentSector < sectorsOnTrack(currentTrack); ++currentSector)
+        {
+            const int bitmapByte = trackBamOffset + 1 + (currentSector / 8);
+            const quint8 bitmap = static_cast<quint8>(bam.at(bitmapByte));
+            const quint8 mask = static_cast<quint8>(1U << (currentSector % 8));
+
+            if ((bitmap & mask) == 0)
+                continue;
+
+            const quint8 freeCount = static_cast<quint8>(bam.at(trackBamOffset));
+
+            if (freeCount == 0)
+            {
+                setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+                return false;
+            }
+
+            bam[bitmapByte] = static_cast<char>(bitmap & static_cast<quint8>(~mask));
+            bam[trackBamOffset] = static_cast<char>(freeCount - 1);
+
+            m_imageData.replace(bamOffset, 256, bam);
+            m_imageModified = true;
+
+            track = static_cast<quint8>(currentTrack);
+            sector = static_cast<quint8>(currentSector);
+
+            return true;
+        }
+    }
+
+    setDosStatus(72, QByteArrayLiteral("DISK FULL"));
+    return false;
+}
+
+
+bool IECFoundryDisk::writeFileWriteSector(const FileWriteState& state, const quint8 nextTrack, const quint8 nextSector, const bool last)
+{
+    if (state.sectors.isEmpty() || state.buffer.isEmpty() || state.buffer.size() > 254)
+        return false;
+
+    const quint8 track = state.sectors.last().first;
+    const quint8 sector = state.sectors.last().second;
+    const int offset = sectorOffset(track, sector);
+
+    if (offset < 0 || offset + 256 > m_imageData.size())
+    {
+        setDosStatus(66, QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"), track, sector);
+        return false;
+    }
+
+    QByteArray sectorData(256, '\0');
+
+    sectorData[0] = static_cast<char>(last ? 0 : nextTrack);
+    sectorData[1] = static_cast<char>(last ? state.buffer.size() + 1 : nextSector);
+    sectorData.replace(2, state.buffer.size(), state.buffer);
+
+    m_imageData.replace(offset, 256, sectorData);
+    m_imageModified = true;
+
+    recordSectorAccess(SectorAccessOperation::Write, track, sector, true, QString());
+
+    return true;
+}
+
+
+bool IECFoundryDisk::appendFileWriteData(const quint8 channel, const QByteArray& data)
+{
+    if (!m_fileWriteStates.contains(channel))
+    {
+        setDosStatus(70, QByteArrayLiteral("NO CHANNEL"));
+        return false;
+    }
+
+    FileWriteState& state = m_fileWriteStates[channel];
+
+    for (int index = 0; index < data.size(); ++index)
+    {
+        if (state.buffer.size() == 254)
+        {
+            quint8 nextTrack = 0;
+            quint8 nextSector = 0;
+
+            if (!allocateWriteSector(nextTrack, nextSector))
+            {
+                cancelFileWrite(channel);
+                return false;
+            }
+
+            if (!writeFileWriteSector(state, nextTrack, nextSector, false))
+            {
+                cancelFileWrite(channel);
+                return false;
+            }
+
+            state.buffer.clear();
+            state.sectors.append(qMakePair(nextTrack, nextSector));
+        }
+        else if (state.sectors.isEmpty())
+        {
+            quint8 track = 0;
+            quint8 sector = 0;
+
+            if (!allocateWriteSector(track, sector))
+            {
+                cancelFileWrite(channel);
+                return false;
+            }
+
+            state.sectors.append(qMakePair(track, sector));
+        }
+
+        state.buffer.append(data.at(index));
+        ++state.dataSize;
+    }
+
+    return true;
+}
+
+
+bool IECFoundryDisk::fileNameExists(const QByteArray& fileName) const
+{
+    quint8 directoryTrack = 18;
+    quint8 directorySector = 1;
+    QSet<quint16> visited;
+
+    while (directoryTrack != 0)
+    {
+        const quint16 key = (static_cast<quint16>(directoryTrack) << 8) | directorySector;
+
+        if (visited.contains(key))
+            return true;
+
+        visited.insert(key);
+
+        const int offset = sectorOffset(directoryTrack, directorySector);
+
+        if (offset < 0 || offset + 256 > m_imageData.size())
+            return true;
+
+        const QByteArray directory = m_imageData.mid(offset, 256);
+
+        for (int entryOffset = 2; entryOffset + 31 < 256; entryOffset += 32)
+        {
+            if (static_cast<quint8>(directory.at(entryOffset)) == 0)
+                continue;
+
+            const QByteArray existingName =
+                normalizeDiskFileName(directory.mid(entryOffset + 3, 16));
+
+            if (existingName == fileName)
+                return true;
+        }
+
+        directoryTrack = static_cast<quint8>(directory.at(0));
+        directorySector = static_cast<quint8>(directory.at(1));
+    }
+
+    return false;
+}
+
+
+bool IECFoundryDisk::findDirectoryEntryPosition(int& entryPosition)
+{
+    quint8 directoryTrack = 18;
+    quint8 directorySector = 1;
+    QSet<quint16> visited;
+
+    while (directoryTrack != 0)
+    {
+        const quint16 key = (static_cast<quint16>(directoryTrack) << 8) | directorySector;
+
+        if (visited.contains(key))
+            break;
+
+        visited.insert(key);
+
+        const int offset = sectorOffset(directoryTrack, directorySector);
+
+        if (offset < 0 || offset + 256 > m_imageData.size())
+            break;
+
+        const QByteArray directory = m_imageData.mid(offset, 256);
+
+        for (int currentOffset = 2; currentOffset + 31 < 256; currentOffset += 32)
+        {
+            if (static_cast<quint8>(directory.at(currentOffset)) == 0)
+            {
+                entryPosition = offset + currentOffset;
+                return true;
+            }
+        }
+
+        directoryTrack = static_cast<quint8>(directory.at(0));
+        directorySector = static_cast<quint8>(directory.at(1));
+    }
+
+    setDosStatus(72, QByteArrayLiteral("DISK FULL"));
+    return false;
+}
+
+
+bool IECFoundryDisk::releaseFileWriteSectors(const FileWriteState& state)
+{
+    const int bamOffset = sectorOffset(18, 0);
+
+    if (bamOffset < 0 || bamOffset + 256 > m_imageData.size())
+        return false;
+
+    QByteArray bam = m_imageData.mid(bamOffset, 256);
+
+    for (const QPair<quint8, quint8>& allocated : state.sectors)
+    {
+        const int track = allocated.first;
+        const int sector = allocated.second;
+        const int trackBamOffset = 4 + ((track - 1) * 4);
+
+        if (track < 1 || track > 35 || track == 18 ||
+            sector < 0 || sector >= sectorsOnTrack(track) ||
+            trackBamOffset + 3 >= bam.size())
+            continue;
+
+        const int bitmapByte = trackBamOffset + 1 + (sector / 8);
+        const quint8 mask = static_cast<quint8>(1U << (sector % 8));
+        const quint8 bitmap = static_cast<quint8>(bam.at(bitmapByte));
+
+        if ((bitmap & mask) == 0)
+        {
+            bam[bitmapByte] = static_cast<char>(bitmap | mask);
+            const quint8 freeCount = static_cast<quint8>(bam.at(trackBamOffset));
+
+            if (freeCount < sectorsOnTrack(track))
+                bam[trackBamOffset] = static_cast<char>(freeCount + 1);
+        }
+    }
+
+    m_imageData.replace(bamOffset, 256, bam);
+    m_imageModified = true;
+
+    return true;
+}
+
+
+void IECFoundryDisk::cancelFileWrite(const quint8 channel)
+{
+    if (!m_fileWriteStates.contains(channel))
+        return;
+
+    const FileWriteState state = m_fileWriteStates.take(channel);
+
+    releaseFileWriteSectors(state);
+}
+
+
+bool IECFoundryDisk::finishFileWrite(const quint8 channel)
+{
+    if (!m_fileWriteStates.contains(channel))
+    {
+        setDosStatus(70, QByteArrayLiteral("NO CHANNEL"));
+        return false;
+    }
+
+    FileWriteState state = m_fileWriteStates.value(channel);
+
+    if (!state.sequential && state.dataSize < 2)
+    {
+        setDosStatus(25, QByteArrayLiteral("WRITE ERROR"));
+        cancelFileWrite(channel);
+        return false;
+    }
+
+    if (!state.buffer.isEmpty())
+    {
+        if (!writeFileWriteSector(state, 0, 0, true))
+        {
+            cancelFileWrite(channel);
+            return false;
+        }
+    }
+
+    int directoryEntryPosition = -1;
+
+    if (!findDirectoryEntryPosition(directoryEntryPosition))
+    {
+        cancelFileWrite(channel);
+        return false;
+    }
+
+    QByteArray directoryEntry(32, static_cast<char>(0xA0));
+
+    directoryEntry[0] = static_cast<char>(state.sequential ? 0x81 : 0x82);
+
+    if (!state.sectors.isEmpty())
+    {
+        directoryEntry[1] = static_cast<char>(state.sectors.first().first);
+        directoryEntry[2] = static_cast<char>(state.sectors.first().second);
+    }
+    else
+    {
+        directoryEntry[1] = 0;
+        directoryEntry[2] = 0;
+    }
+
+    for (int index = 0; index < state.fileName.size(); ++index)
+        directoryEntry[3 + index] = state.fileName.at(index);
+
+    const quint16 blockCount = static_cast<quint16>(state.sectors.size());
+
+    directoryEntry[28] = static_cast<char>(blockCount & 0xFF);
+    directoryEntry[29] = static_cast<char>((blockCount >> 8) & 0xFF);
+
+    m_imageData.replace(directoryEntryPosition, 32, directoryEntry);
+    m_imageModified = true;
+
+    m_fileWriteStates.remove(channel);
+
+    setDosStatus(0, QByteArrayLiteral("OK"));
+    return true;
+}
