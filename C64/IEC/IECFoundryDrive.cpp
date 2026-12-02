@@ -349,18 +349,11 @@ void IECFoundryDrive::processEvent(
                 }
             }
 
-            if (ptrChannelState->bufferPosition < 0 ||
-                ptrChannelState->bufferPosition >= ptrChannelState->blockBuffer.size())
-            {
-                ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
-                break;
-            }
+            if (!prepareNextBlockReadByte(*ptrChannelState, response))
+                ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"),
+                                      ptrChannelState->currentTrack,
+                                      ptrChannelState->currentSector);
 
-            response.type = IECProtocolResponse::Type::SendData;
-            response.data = ptrChannelState->blockBuffer.mid(ptrChannelState->bufferPosition);
-            response.lastBlock = true;
-
-            ptrChannelState->bufferPosition = ptrChannelState->blockBuffer.size();
             break;
         }
 
@@ -406,8 +399,13 @@ void IECFoundryDrive::processEvent(
         break;
 
     case IECProtocolEvent::Type::RequestNextDataBlock:
-        if (event.mode == IECProtocolEvent::Mode::Talk && ptrChannelState->readingFile)
-            prepareNextFileBlock(ptrDisk, *ptrChannelState, response);
+        if (event.mode == IECProtocolEvent::Mode::Talk)
+        {
+            if (ptrChannelState->type == ChannelType::BlockRead)
+                prepareNextBlockReadByte(*ptrChannelState, response);
+            else if (ptrChannelState->readingFile)
+                prepareNextFileBlock(ptrDisk, *ptrChannelState, response);
+        }
         break;
 
     case IECProtocolEvent::Type::DeviceDeselected:
@@ -643,4 +641,27 @@ void IECFoundryDrive::processDosCommand(
     ptrDataChannelState->currentSector = sector;
 
     ptrDisk->setDosStatus(0, QByteArrayLiteral("OK"));
+}
+
+bool IECFoundryDrive::prepareNextBlockReadByte(
+    ChannelState& channelState,
+    IECProtocolResponse& response)
+{
+    if (channelState.blockBuffer.size() != 256)
+        return false;
+
+    if (channelState.bufferPosition < 0 ||
+        channelState.bufferPosition >= channelState.blockBuffer.size())
+    {
+        return false;
+    }
+
+    response.type = IECProtocolResponse::Type::SendData;
+    response.data = channelState.blockBuffer.mid(channelState.bufferPosition, 1);
+
+    ++channelState.bufferPosition;
+
+    response.lastBlock = channelState.bufferPosition >= channelState.blockBuffer.size();
+
+    return true;
 }

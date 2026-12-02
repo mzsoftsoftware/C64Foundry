@@ -69,6 +69,7 @@ private:
     void collectDiskEvents();
     bool prepareNextFileBlock(IECFoundryDisk* ptrDisk, ChannelState& channelState, IECProtocolResponse& response);
     void processDosCommand(quint8 deviceNumber, IECFoundryDisk* ptrDisk, const QByteArray& command);
+    bool prepareNextBlockReadByte(ChannelState& channelState, IECProtocolResponse& response);
 
 private:
     IECFoundryDriveConfiguration m_configuration;
