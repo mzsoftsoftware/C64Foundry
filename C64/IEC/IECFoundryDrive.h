@@ -52,6 +52,7 @@ private:
         ChannelType type = ChannelType::None;
         bool opened = false;
         bool readingFile = false;
+        bool fileReadInitialized = false;
         bool saveNameReceived = false;
         bool writingFile = false;
         bool sequentialWrite = false;

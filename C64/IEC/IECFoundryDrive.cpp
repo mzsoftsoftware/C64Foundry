@@ -276,6 +276,7 @@ void IECFoundryDrive::reset()
     }
 }
 
+
 void IECFoundryDrive::processEvent(
     const IECProtocolEvent& event,
     IECProtocolResponse& response)
@@ -392,7 +393,6 @@ void IECFoundryDrive::processEvent(
 
                 if (fileName.endsWith('"'))
                     fileName.chop(1);
-
 
                 bool replaceExistingFile = false;
 
@@ -554,8 +554,6 @@ void IECFoundryDrive::processEvent(
         if (ptrChannelState->type == ChannelType::BlockWrite)
             break;
 
-        ptrChannelState->readingFile = false;
-
         if (!ptrDisk->imageValid())
         {
             ptrDisk->setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
@@ -579,16 +577,30 @@ void IECFoundryDrive::processEvent(
                 break;
             }
 
-            IECFoundryDisk::FileOpenResult openResult;
+            // Datei nur beim ersten TALK öffnen.
+            // Bei weiteren TALK-Vorgängen bleibt die aktuelle Position erhalten.
+            if (!ptrChannelState->fileReadInitialized)
+            {
+                IECFoundryDisk::FileOpenResult openResult;
 
-            if (!ptrDisk->openFile(requestedName, openResult) || openResult.empty)
-                break;
+                if (!ptrDisk->openFile(requestedName, openResult))
+                    break;
 
-            ptrChannelState->currentTrack = openResult.firstTrack;
-            ptrChannelState->currentSector = openResult.firstSector;
-            ptrChannelState->readingFile = true;
+                ptrChannelState->fileReadInitialized = true;
 
-            prepareNextFileBlock(ptrDisk, *ptrChannelState, response);
+                if (openResult.empty)
+                {
+                    ptrChannelState->readingFile = false;
+                    break;
+                }
+
+                ptrChannelState->currentTrack = openResult.firstTrack;
+                ptrChannelState->currentSector = openResult.firstSector;
+                ptrChannelState->readingFile = true;
+            }
+
+            if (ptrChannelState->readingFile)
+                prepareNextFileBlock(ptrDisk, *ptrChannelState, response);
         }
         break;
 
