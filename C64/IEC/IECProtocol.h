@@ -35,6 +35,7 @@ public:
         WaitReady,
         WaitEOIAcknowledge,
         WaitEOIRelease,
+        WaitEOIListenerReady,
         DriveBit,
         WaitClockLow,
         WaitClockHigh,
@@ -93,12 +94,17 @@ private:
     static constexpr quint32 SEND_DATA_VALID_CYCLES = 62;
     static constexpr quint32 SEND_BYTE_ACK_HOLD_CYCLES = 62;
 
+    // EOI: Zeit für den KERNAL, nach dem EOI-Handshake
+    // in die Abfrage der ersten CLK-Flanke zu gelangen.
+    static constexpr quint32 EOI_LISTENER_READY_DELAY_CYCLES = 62;
+
     // Handshake timing.
     static constexpr quint32 BETWEEN_BYTES_CYCLES = 103;
     static constexpr quint32 FRAME_HANDSHAKE_TIMEOUT_CYCLES = 1023;
 
     // Talk attention turnaround.
     static constexpr quint32 TALK_ATTENTION_ACK_HOLD_CYCLES = 82;
+
 
     IECBus* m_ptrBus = nullptr;
     IECBus::ParticipantId m_participantId = 0;

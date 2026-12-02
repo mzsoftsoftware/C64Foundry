@@ -516,6 +516,7 @@ void IECProtocol::beginSending()
 
 
 
+
 void IECProtocol::clockSend()
 {
     switch (m_sendPhase)
@@ -557,6 +558,22 @@ void IECProtocol::clockSend()
 
     case SendPhase::WaitEOIRelease:
         if (lineHigh(IECBus::Line::DATA))
+        {
+            m_transmitBit = 0;
+            m_sendPhase = SendPhase::WaitEOIListenerReady;
+            m_stateCycles = 0;
+        }
+        break;
+
+    case SendPhase::WaitEOIListenerReady:
+        // Nach dem EOI-Handshake bleiben beide Leitungen
+        // freigegeben. Der C64-KERNAL bekommt dadurch Zeit,
+        // seine EOI-Behandlung abzuschließen und die erste
+        // fallende CLK-Flanke zuverlässig abzufragen.
+        setLineLow(IECBus::Line::CLK, false);
+        setLineLow(IECBus::Line::DATA, false);
+
+        if (m_stateCycles >= EOI_LISTENER_READY_DELAY_CYCLES)
         {
             m_transmitBit = 0;
             m_sendPhase = SendPhase::DriveBit;
