@@ -386,7 +386,7 @@ void IECFoundryDrive::processEvent(
                         writePosition >= ptrChannelState->relativeRecordLength ||
                         data.size() > ptrChannelState->relativeRecordLength - writePosition)
                     {
-                        ptrDisk->setDosStatus(70, QByteArrayLiteral("NO CHANNEL"));
+                        ptrDisk->setDosStatus(51, QByteArrayLiteral("RECORD OVERFLOW"));
                         break;
                     }
 
