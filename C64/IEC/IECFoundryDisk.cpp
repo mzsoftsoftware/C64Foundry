@@ -2729,6 +2729,7 @@ bool IECFoundryDisk::validateDisk()
 }
 
 
+
 bool IECFoundryDisk::allocateDiskSector(
     const quint8 track,
     const quint8 sector)
@@ -2737,6 +2738,7 @@ bool IECFoundryDisk::allocateDiskSector(
 
     if (!imageValid())
     {
+        m_lastError = QStringLiteral("Es ist kein Disketten-Image geladen.");
         setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
         return false;
     }
@@ -2754,11 +2756,15 @@ bool IECFoundryDisk::allocateDiskSector(
 
     if (bamOffset < 0 || bamOffset + 256 > m_imageData.size())
     {
+        m_lastError = QStringLiteral("Der BAM-Sektor ist ungültig.");
         setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"), 18, 0);
+        recordSectorAccess(SectorAccessOperation::Read, 18, 0, false, m_lastError);
         return false;
     }
 
     QByteArray bam = m_imageData.mid(bamOffset, 256);
+
+    recordSectorAccess(SectorAccessOperation::Read, 18, 0, true, QString());
 
     const int bamTrackOffset = 4 + ((track - 1) * 4);
     const int bitmapByte = bamTrackOffset + 1 + (sector / 8);
@@ -2766,11 +2772,13 @@ bool IECFoundryDisk::allocateDiskSector(
     const quint8 mask =
         static_cast<quint8>(1U << (sector % 8));
 
-    quint8 bitmap = static_cast<quint8>(bam.at(bitmapByte));
+    const quint8 bitmap =
+        static_cast<quint8>(bam.at(bitmapByte));
 
     if ((bitmap & mask) == 0)
     {
-        // Sektor ist bereits belegt. Den nächsten freien Sektor suchen.
+        // Der angeforderte Sektor ist bereits belegt.
+        // Den nächsten freien Sektor ermitteln, aber noch nicht reservieren.
         for (int currentTrack = track; currentTrack <= 35; ++currentTrack)
         {
             if (currentTrack == 18)
@@ -2802,6 +2810,7 @@ bool IECFoundryDisk::allocateDiskSector(
                         QByteArrayLiteral("NO BLOCK"),
                         static_cast<quint8>(currentTrack),
                         static_cast<quint8>(currentSector));
+
                     return false;
                 }
             }
@@ -2828,6 +2837,8 @@ bool IECFoundryDisk::allocateDiskSector(
 
     m_imageData.replace(bamOffset, 256, bam);
     m_imageModified = true;
+
+    recordSectorAccess(SectorAccessOperation::Write, 18, 0, true, QString());
 
     setDosStatus(0, QByteArrayLiteral("OK"));
     return true;
