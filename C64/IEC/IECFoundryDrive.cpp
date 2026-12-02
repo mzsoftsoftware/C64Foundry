@@ -328,6 +328,21 @@ void IECFoundryDrive::processEvent(
         if (event.mode != IECProtocolEvent::Mode::Listen)
             break;
 
+        // Direkter 256-Byte-Pufferkanal "#".
+        if (ptrChannelState->directBuffer)
+        {
+            if (ptrChannelState->inputBuffer.size() < 256)
+            {
+                ptrChannelState->inputBuffer.append(static_cast<char>(event.value));
+            }
+            else
+            {
+                ptrChannelState->directBufferOverflow = true;
+            }
+
+            break;
+        }
+
         if (ptrChannelState->type == ChannelType::File &&
             ptrChannelState->relativeFile)
         {
@@ -361,6 +376,27 @@ void IECFoundryDrive::processEvent(
     case IECProtocolEvent::Type::EndOfTransmission:
         if (event.mode != IECProtocolEvent::Mode::Listen)
             break;
+
+        // PRINT# auf "#" füllt zunächst nur den Puffer.
+        // Erst U2/B-W schreibt diesen Puffer auf den Datenträger.
+        if (ptrChannelState->directBuffer)
+        {
+            if (ptrChannelState->inputBuffer.size() == 256 &&
+                !ptrChannelState->directBufferOverflow)
+            {
+                ptrChannelState->blockBuffer = ptrChannelState->inputBuffer;
+                ptrDisk->setDosStatus(0, QByteArrayLiteral("OK"));
+            }
+            else
+            {
+                ptrChannelState->blockBuffer.clear();
+                ptrDisk->setDosStatus(25, QByteArrayLiteral("WRITE ERROR"));
+            }
+
+            ptrChannelState->inputBuffer.clear();
+            ptrChannelState->directBufferOverflow = false;
+            break;
+        }
 
         if (ptrChannelState->type == ChannelType::File)
         {
@@ -498,6 +534,23 @@ void IECFoundryDrive::processEvent(
                 }
 
                 ptrChannelState->fileName = fileName;
+
+                // "#" öffnet einen direkten 256-Byte-Pufferkanal.
+                // Es darf dafür kein normaler File-Writer gestartet werden.
+                if (fileName == QByteArrayLiteral("#"))
+                {
+                    ptrChannelState->directBuffer = true;
+                    ptrChannelState->directBufferOverflow = false;
+                    ptrChannelState->saveNameReceived = true;
+                    ptrChannelState->writingFile = false;
+                    ptrChannelState->sequentialWrite = false;
+                    ptrChannelState->inputBuffer.clear();
+                    ptrChannelState->blockBuffer.clear();
+                    ptrChannelState->bufferPosition = 0;
+
+                    ptrDisk->setDosStatus(0, QByteArrayLiteral("OK"));
+                    break;
+                }
 
                 // Sekundärkanal 0 wird für LOAD verwendet.
                 if (event.secondaryAddress == 0)
@@ -1156,7 +1209,8 @@ void IECFoundryDrive::processDosCommand(
         findChannelState(deviceNumber, channel);
 
     if (ptrDataChannelState == nullptr ||
-        !ptrDataChannelState->opened)
+        !ptrDataChannelState->opened ||
+        !ptrDataChannelState->directBuffer)
     {
         ptrDisk->setDosStatus(70, QByteArrayLiteral("NO CHANNEL"));
         return;
@@ -1189,14 +1243,43 @@ void IECFoundryDrive::processDosCommand(
 
     ptrDataChannelState->type = channelType;
     ptrDataChannelState->readingFile = false;
+    ptrDataChannelState->fileReadInitialized = false;
+    ptrDataChannelState->writingFile = false;
+    ptrDataChannelState->sequentialWrite = false;
+    ptrDataChannelState->saveNameReceived = true;
     ptrDataChannelState->fileName.clear();
     ptrDataChannelState->inputBuffer.clear();
-    ptrDataChannelState->blockBuffer.clear();
     ptrDataChannelState->bufferPosition = 0;
     ptrDataChannelState->currentTrack = track;
     ptrDataChannelState->currentSector = sector;
 
-    ptrDisk->setDosStatus(0, QByteArrayLiteral("OK"));
+    if (channelType == ChannelType::BlockRead)
+    {
+        ptrDataChannelState->blockBuffer.clear();
+        ptrDisk->setDosStatus(0, QByteArrayLiteral("OK"));
+        return;
+    }
+
+    // U2/B-W schreibt den zuvor mit PRINT# gefüllten Puffer.
+    if (ptrDataChannelState->blockBuffer.size() != 256)
+    {
+        ptrDisk->setDosStatus(
+            25,
+            QByteArrayLiteral("WRITE ERROR"),
+            track,
+            sector);
+        return;
+    }
+
+    if (!ptrDisk->writeSector(
+            track,
+            sector,
+            ptrDataChannelState->blockBuffer))
+    {
+        return;
+    }
+
+    ptrDataChannelState->bufferPosition = 0;
 }
 
 bool IECFoundryDrive::prepareNextBlockReadByte(

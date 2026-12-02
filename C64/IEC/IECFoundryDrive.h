@@ -56,6 +56,8 @@ private:
         bool fileReadInitialized = false;
         bool saveNameReceived = false;
         bool writingFile = false;
+        bool directBuffer = false;
+        bool directBufferOverflow = false;
         bool sequentialWrite = false;
         bool relativeFile = false;
         QByteArray fileName;
