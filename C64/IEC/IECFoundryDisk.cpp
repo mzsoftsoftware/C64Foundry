@@ -742,7 +742,9 @@ bool IECFoundryDisk::openFile(const QByteArray& fileName, FileOpenResult& result
         {
             const quint8 fileType = static_cast<quint8>(directorySector.at(entryOffset));
 
-            if ((fileType & 0x07U) != 2)
+            const quint8 fileTypeId = fileType & 0x07U;
+
+            if (fileTypeId != 1 && fileTypeId != 2)
                 continue;
 
             const QByteArray entryName =

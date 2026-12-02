@@ -393,12 +393,22 @@ void IECFoundryDrive::processEvent(
                 if (fileName.endsWith('"'))
                     fileName.chop(1);
 
+
                 bool replaceExistingFile = false;
 
                 if (fileName.left(3).toUpper() == QByteArrayLiteral("@0:"))
                 {
                     replaceExistingFile = true;
                     fileName.remove(0, 3);
+                }
+                else if (fileName.left(2).toUpper() == QByteArrayLiteral("0:"))
+                {
+                    fileName.remove(0, 2);
+                }
+                else if (fileName.contains(':'))
+                {
+                    ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+                    break;
                 }
 
                 if (fileName.isEmpty())
@@ -409,7 +419,7 @@ void IECFoundryDrive::processEvent(
 
                 ptrChannelState->fileName = fileName;
 
-                // Sekundärkanal 0 ist ein Lesevorgang (LOAD).
+                // Sekundärkanal 0 wird für LOAD verwendet.
                 if (event.secondaryAddress == 0)
                     break;
 
@@ -419,7 +429,9 @@ void IECFoundryDrive::processEvent(
                     break;
                 }
 
-                bool sequentialWrite = false;
+                bool sequentialFile = false;
+                bool readMode = false;
+                bool writeMode = false;
 
                 for (int index = 1; index < parameters.size(); ++index)
                 {
@@ -434,18 +446,41 @@ void IECFoundryDrive::processEvent(
                     parameter = parameter.toUpper();
 
                     if (parameter == QByteArrayLiteral("S"))
-                        sequentialWrite = true;
+                        sequentialFile = true;
+                    else if (parameter == QByteArrayLiteral("R"))
+                        readMode = true;
+                    else if (parameter == QByteArrayLiteral("W"))
+                        writeMode = true;
+                }
+
+                if (readMode && writeMode)
+                {
+                    ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+                    break;
+                }
+
+                // Ein expliziter Lesezugriff darf keinen Schreibvorgang starten.
+                if (readMode)
+                {
+                    if (replaceExistingFile)
+                    {
+                        ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+                        break;
+                    }
+
+                    ptrDisk->setDosStatus(0, QByteArrayLiteral("OK"));
+                    break;
                 }
 
                 if (ptrDisk->beginFileWrite(
                         event.secondaryAddress,
                         fileName,
-                        sequentialWrite,
+                        sequentialFile,
                         replaceExistingFile))
                 {
                     ptrChannelState->saveNameReceived = true;
                     ptrChannelState->writingFile = true;
-                    ptrChannelState->sequentialWrite = sequentialWrite;
+                    ptrChannelState->sequentialWrite = sequentialFile;
                 }
             }
         }
