@@ -100,6 +100,9 @@ public:
     bool readRelativeRecord(const QByteArray& fileName, quint16 recordNumber, QByteArray& record);
     bool writeRelativeRecord(const QByteArray& fileName, quint16 recordNumber, const QByteArray& record);
 
+    bool validateDisk();
+    bool allocateDiskSector(quint8 track, quint8 sector);
+
 private:
     static int sectorsOnTrack(int track);
     static int sectorOffset(int track, int sector);

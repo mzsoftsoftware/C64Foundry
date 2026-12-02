@@ -936,6 +936,7 @@ bool IECFoundryDrive::prepareNextFileBlock(
     return true;
 }
 
+
 void IECFoundryDrive::processDosCommand(
     const quint8 deviceNumber,
     IECFoundryDisk* ptrDisk,
@@ -946,7 +947,6 @@ void IECFoundryDrive::processDosCommand(
 
     // REL Position:
     // P + CHR$(channel + 96) + record low + record high [+ position]
-    // Das Kommando ist binär und darf nicht vorher normalisiert werden.
     if (!command.isEmpty() && command.at(0) == 'P')
     {
         if (command.size() != 4 && command.size() != 5)
@@ -955,8 +955,7 @@ void IECFoundryDrive::processDosCommand(
             return;
         }
 
-        const quint8 channelCode =
-            static_cast<quint8>(command.at(1));
+        const quint8 channelCode = static_cast<quint8>(command.at(1));
 
         if (channelCode < 96 || channelCode > 110)
         {
@@ -964,8 +963,7 @@ void IECFoundryDrive::processDosCommand(
             return;
         }
 
-        const quint8 channel =
-            static_cast<quint8>(channelCode - 96);
+        const quint8 channel = static_cast<quint8>(channelCode - 96);
 
         ChannelState* ptrDataChannelState =
             findChannelState(deviceNumber, channel);
@@ -1001,8 +999,6 @@ void IECFoundryDrive::processDosCommand(
         ptrDataChannelState->relativeRecordBuffer.clear();
         ptrDataChannelState->relativeRecordBufferPosition = 0;
 
-        // Die Positionierung selbst bleibt auch dann gültig, wenn der
-        // Datensatz noch nicht existiert. DOS meldet dafür Status 50.
         QByteArray record;
 
         if (ptrDisk->readRelativeRecord(
@@ -1022,7 +1018,7 @@ void IECFoundryDrive::processDosCommand(
 
     const QByteArray normalizedCommand = command.trimmed().toUpper();
 
-    // INITIALIZE: Laufwerk initialisieren, Disk-Image aber nicht verändern.
+    // INITIALIZE
     if (normalizedCommand == QByteArrayLiteral("I") ||
         normalizedCommand == QByteArrayLiteral("I0"))
     {
@@ -1044,6 +1040,16 @@ void IECFoundryDrive::processDosCommand(
         return;
     }
 
+    // VALIDATE
+    if (normalizedCommand == QByteArrayLiteral("V") ||
+        normalizedCommand == QByteArrayLiteral("V0") ||
+        normalizedCommand == QByteArrayLiteral("VALIDATE") ||
+        normalizedCommand == QByteArrayLiteral("VALIDATE0"))
+    {
+        ptrDisk->validateDisk();
+        return;
+    }
+
     const int separatorPosition = normalizedCommand.indexOf(':');
 
     if (separatorPosition <= 0)
@@ -1052,11 +1058,17 @@ void IECFoundryDrive::processDosCommand(
         return;
     }
 
-    const QByteArray commandName = normalizedCommand.left(separatorPosition);
-    QByteArray arguments = normalizedCommand.mid(separatorPosition + 1);
+    const QByteArray commandName =
+        normalizedCommand.left(separatorPosition);
+
+    QByteArray arguments =
+        normalizedCommand.mid(separatorPosition + 1);
 
     const bool bufferPointerCommand =
         commandName == QByteArrayLiteral("B-P");
+
+    const bool blockAllocateCommand =
+        commandName == QByteArrayLiteral("B-A");
 
     ChannelType channelType = ChannelType::None;
 
@@ -1070,7 +1082,7 @@ void IECFoundryDrive::processDosCommand(
     {
         channelType = ChannelType::BlockWrite;
     }
-    else if (!bufferPointerCommand)
+    else if (!bufferPointerCommand && !blockAllocateCommand)
     {
         ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
         return;
@@ -1100,7 +1112,31 @@ void IECFoundryDrive::processDosCommand(
         parameters.append(static_cast<quint8>(value));
     }
 
-    const int expectedParameterCount = bufferPointerCommand ? 2 : 4;
+    // BLOCK-ALLOCATE: drive, track, sector
+    if (blockAllocateCommand)
+    {
+        if (parameters.size() != 3)
+        {
+            ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return;
+        }
+
+        const quint8 drive = parameters.at(0);
+        const quint8 track = parameters.at(1);
+        const quint8 sector = parameters.at(2);
+
+        if (drive != 0)
+        {
+            ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return;
+        }
+
+        ptrDisk->allocateDiskSector(track, sector);
+        return;
+    }
+
+    const int expectedParameterCount =
+        bufferPointerCommand ? 2 : 4;
 
     if (parameters.size() != expectedParameterCount)
     {
@@ -1119,7 +1155,8 @@ void IECFoundryDrive::processDosCommand(
     ChannelState* ptrDataChannelState =
         findChannelState(deviceNumber, channel);
 
-    if (ptrDataChannelState == nullptr || !ptrDataChannelState->opened)
+    if (ptrDataChannelState == nullptr ||
+        !ptrDataChannelState->opened)
     {
         ptrDisk->setDosStatus(70, QByteArrayLiteral("NO CHANNEL"));
         return;
