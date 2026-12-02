@@ -52,6 +52,7 @@ private:
         ChannelType type = ChannelType::None;
         bool opened = false;
         bool readingFile = false;
+        bool saveNameReceived = false;
         QByteArray fileName;
         QByteArray inputBuffer;
         QByteArray blockBuffer;

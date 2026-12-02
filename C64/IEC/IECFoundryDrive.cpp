@@ -284,10 +284,27 @@ void IECFoundryDrive::processEvent(
         {
             if (ptrChannelState->type == ChannelType::File)
             {
-                if (!ptrChannelState->inputBuffer.isEmpty())
-                    ptrChannelState->fileName = ptrChannelState->inputBuffer;
+                if (!ptrChannelState->saveNameReceived)
+                {
+                    if (!ptrChannelState->inputBuffer.isEmpty())
+                    {
+                        ptrChannelState->fileName = ptrChannelState->inputBuffer;
+                        ptrChannelState->saveNameReceived =
+                            event.secondaryAddress > 0 &&
+                            event.secondaryAddress < 15;
+                    }
 
-                ptrChannelState->inputBuffer.clear();
+                    ptrChannelState->inputBuffer.clear();
+                }
+                else
+                {
+                    ptrDisk->savePrgFile(
+                        ptrChannelState->fileName,
+                        ptrChannelState->inputBuffer);
+
+                    ptrChannelState->inputBuffer.clear();
+                    ptrChannelState->saveNameReceived = false;
+                }
             }
             else if (ptrChannelState->type == ChannelType::DosCommand)
             {

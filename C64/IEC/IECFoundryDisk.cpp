@@ -534,24 +534,34 @@ bool IECFoundryDisk::createDirectoryHeader(const QByteArray& bam, QByteArray& he
     return true;
 }
 
-bool IECFoundryDisk::createDirectoryEntry(const QByteArray& directorySector, const int entryOffset, QByteArray& entry)
+
+bool IECFoundryDisk::createDirectoryEntry(
+    const QByteArray& directorySector,
+    const int entryOffset,
+    QByteArray& entry)
 {
     if (entryOffset < 2 || entryOffset + 29 >= directorySector.size())
         return false;
 
-    const quint8 fileTypeFlags = static_cast<quint8>(directorySector.at(entryOffset));
-    const quint16 blocks = static_cast<quint8>(directorySector.at(entryOffset + 28))
-                           | (static_cast<quint16>(static_cast<quint8>(directorySector.at(entryOffset + 29))) << 8);
+    const quint8 fileTypeFlags =
+        static_cast<quint8>(directorySector.at(entryOffset));
+
+    const quint16 blocks =
+        static_cast<quint8>(directorySector.at(entryOffset + 28)) |
+        (static_cast<quint16>(
+             static_cast<quint8>(directorySector.at(entryOffset + 29))) << 8);
 
     const QByteArray fileName = directorySector.mid(entryOffset + 3, 16);
 
     int nameLength = 16;
 
-    for (int index = 0; index < 16; ++index)
+    for (int index = 0; index < fileName.size(); ++index)
     {
-        const quint8 character = static_cast<quint8>(fileName.at(index));
+        const quint8 character =
+            static_cast<quint8>(fileName.at(index));
 
-        if (character == 0x22 || character == 0x00)
+        if (character == 0x22 || character == 0x00 ||
+            character == 0xA0 || character == 0x20)
         {
             nameLength = index;
             break;
@@ -576,21 +586,13 @@ bool IECFoundryDisk::createDirectoryEntry(const QByteArray& directorySector, con
 
     const int nameStart = position;
 
-    for (int index = 0; index < 16; ++index)
+    for (int index = 0; index < nameLength; ++index)
     {
-        quint8 character = static_cast<quint8>(fileName.at(index));
+        quint8 character =
+            static_cast<quint8>(fileName.at(index));
 
-        if (index < nameLength)
-            entry[nameStart + index] = static_cast<char>(character);
-        else
-        {
-            if (character == 0x00)
-                character = 0x20;
-            else
-                character &= 0x7F;
-
-            entry[nameStart + index] = static_cast<char>(character);
-        }
+        entry[nameStart + index] =
+            static_cast<char>(character & 0x7F);
     }
 
     entry[nameStart + nameLength] = '"';
