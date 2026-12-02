@@ -329,10 +329,9 @@ bool IECFoundryDisk::readSectorInternal(
     return true;
 }
 
+
 bool IECFoundryDisk::writeSector(const quint8 track, const quint8 sector, const QByteArray& data)
 {
-    Q_UNUSED(data);
-
     m_lastError.clear();
 
     if (!imageValid())
@@ -343,7 +342,9 @@ bool IECFoundryDisk::writeSector(const quint8 track, const quint8 sector, const 
         return false;
     }
 
-    if (sectorOffset(track, sector) < 0)
+    const int offset = sectorOffset(track, sector);
+
+    if (offset < 0)
     {
         m_lastError = QStringLiteral("Ungültiger Track oder Sektor.");
         setDosStatus(66, QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"), track, sector);
@@ -351,11 +352,31 @@ bool IECFoundryDisk::writeSector(const quint8 track, const quint8 sector, const 
         return false;
     }
 
-    m_lastError = QStringLiteral("Das Schreiben von Sektoren ist noch nicht implementiert.");
-    setDosStatus(25, QByteArrayLiteral("WRITE ERROR"), track, sector);
-    recordSectorAccess(SectorAccessOperation::Write, track, sector, false, m_lastError);
+    constexpr int SectorSize = 256;
 
-    return false;
+    if (data.size() != SectorSize)
+    {
+        m_lastError = QStringLiteral("Der zu schreibende Sektor muss genau 256 Bytes enthalten.");
+        setDosStatus(25, QByteArrayLiteral("WRITE ERROR"), track, sector);
+        recordSectorAccess(SectorAccessOperation::Write, track, sector, false, m_lastError);
+        return false;
+    }
+
+    if (offset + SectorSize > m_imageData.size())
+    {
+        m_lastError = QStringLiteral("Der Sektor liegt außerhalb des Disketten-Images.");
+        setDosStatus(25, QByteArrayLiteral("WRITE ERROR"), track, sector);
+        recordSectorAccess(SectorAccessOperation::Write, track, sector, false, m_lastError);
+        return false;
+    }
+
+    m_imageData.replace(offset, SectorSize, data);
+    m_imageModified = true;
+
+    setDosStatus(0, QByteArrayLiteral("OK"));
+    recordSectorAccess(SectorAccessOperation::Write, track, sector, true, QString());
+
+    return true;
 }
 
 bool IECFoundryDisk::createDirectoryProgram(QByteArray& program)

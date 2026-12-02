@@ -296,6 +296,24 @@ void IECFoundryDrive::processEvent(
 
                 ptrChannelState->inputBuffer.clear();
             }
+            else if (ptrChannelState->type == ChannelType::BlockWrite)
+            {
+                if (ptrChannelState->inputBuffer.size() != 256)
+                {
+                    ptrDisk->setDosStatus(25, QByteArrayLiteral("WRITE ERROR"),
+                                          ptrChannelState->currentTrack,
+                                          ptrChannelState->currentSector);
+                }
+                else
+                {
+                    ptrDisk->writeSector(
+                        ptrChannelState->currentTrack,
+                        ptrChannelState->currentSector,
+                        ptrChannelState->inputBuffer);
+                }
+
+                ptrChannelState->inputBuffer.clear();
+            }
         }
         break;
 
