@@ -1,5 +1,7 @@
 #include "IECProtocol.h"
 
+#include <QDebug>
+
 
 IECProtocol::IECProtocol(IECBus* ptrBus)
     : m_ptrBus(ptrBus)
@@ -77,6 +79,10 @@ void IECProtocol::reset()
     m_transmitLastBlock = true;
     m_continueSending = false;
     m_talkTurnaroundPending = false;
+
+    m_diagnosticCycles = 0;
+    m_diagnosticState = m_state;
+    m_diagnosticSendPhase = m_sendPhase;
 }
 
 
@@ -258,6 +264,8 @@ void IECProtocol::clock()
 
     m_previousAttentionHigh = attentionHigh;
     m_previousClockHigh = clockHigh;
+
+    updateDiagnostics();
 }
 
 
@@ -755,4 +763,43 @@ void IECProtocol::finishSending(const bool requestNextBlock)
 
     m_continueSending = false;
     m_state = State::Idle;
+}
+
+
+void IECProtocol::updateDiagnostics()
+{
+    if (m_state != m_diagnosticState ||
+        m_sendPhase != m_diagnosticSendPhase)
+    {
+        m_diagnosticState = m_state;
+        m_diagnosticSendPhase = m_sendPhase;
+        m_diagnosticCycles = 0;
+        return;
+    }
+
+    if (m_state == State::Idle)
+    {
+        m_diagnosticCycles = 0;
+        return;
+    }
+
+    ++m_diagnosticCycles;
+
+    if (m_diagnosticCycles < DIAGNOSTIC_STALL_CYCLES)
+        return;
+
+    m_diagnosticCycles = 0;
+
+    qWarning().nospace()
+        << "IEC PROTOCOL STALL:"
+        << " State=" << static_cast<int>(m_state)
+        << " SendPhase=" << static_cast<int>(m_sendPhase)
+        << " Mode=" << static_cast<int>(m_mode)
+        << " Device=" << static_cast<int>(m_selectedDeviceNumber)
+        << " SA=" << static_cast<int>(m_secondaryAddress)
+        << " StateCycles=" << m_stateCycles
+        << " ATN=" << lineHigh(IECBus::Line::ATN)
+        << " CLK=" << lineHigh(IECBus::Line::CLK)
+        << " DATA=" << lineHigh(IECBus::Line::DATA)
+        << " RESET=" << lineHigh(IECBus::Line::RESET);
 }

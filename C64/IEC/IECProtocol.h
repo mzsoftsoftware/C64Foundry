@@ -78,6 +78,8 @@ private:
     bool lineHigh(IECBus::Line line) const;
     void setLineLow(IECBus::Line line, bool low);
 
+    void updateDiagnostics();
+
 private:
     // IEC timing values in C64 clock cycles.
     // Values are rounded up to satisfy PAL and NTSC.
@@ -137,4 +139,9 @@ private:
     bool m_transmitLastBlock = true;
     bool m_continueSending = false;
     bool m_talkTurnaroundPending = false;
+
+    quint32 m_diagnosticCycles = 0;
+    State m_diagnosticState = State::Idle;
+    SendPhase m_diagnosticSendPhase = SendPhase::WaitReady;
+    static constexpr quint32 DIAGNOSTIC_STALL_CYCLES = 100000;
 };
