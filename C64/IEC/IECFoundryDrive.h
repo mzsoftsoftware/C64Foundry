@@ -47,6 +47,7 @@ private:
         BlockRead,
         BlockWrite
     };
+
     struct ChannelState
     {
         ChannelType type = ChannelType::None;
@@ -59,6 +60,11 @@ private:
         QByteArray fileName;
         QByteArray inputBuffer;
         QByteArray blockBuffer;
+        QByteArray fileBuffer;
+        int fileBufferPosition = 0;
+        bool fileReadLastBlock = false;
+        quint8 fileNextTrack = 0;
+        quint8 fileNextSector = 0;
         quint8 currentTrack = 0;
         quint8 currentSector = 0;
         int bufferPosition = 0;

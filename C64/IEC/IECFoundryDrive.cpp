@@ -680,6 +680,7 @@ IECDeviceEventList IECFoundryDrive::takeEvents()
     return events;
 }
 
+
 bool IECFoundryDrive::prepareNextFileBlock(
     IECFoundryDisk* ptrDisk,
     ChannelState& channelState,
@@ -688,35 +689,72 @@ bool IECFoundryDrive::prepareNextFileBlock(
     if (ptrDisk == nullptr || !channelState.readingFile)
         return false;
 
-    IECFoundryDisk::FileDataBlock block;
+    // Erst einen neuen Sektor lesen, wenn der bisherige vollständig
+    // an den IEC-Talker übertragen wurde.
+    if (channelState.fileBuffer.isEmpty())
+    {
+        IECFoundryDisk::FileDataBlock block;
 
-    if (!ptrDisk->readFileBlock(
-            channelState.currentTrack,
-            channelState.currentSector,
-            block))
+        if (!ptrDisk->readFileBlock(
+                channelState.currentTrack,
+                channelState.currentSector,
+                block))
+        {
+            channelState.readingFile = false;
+            return false;
+        }
+
+        if (block.data.isEmpty())
+        {
+            channelState.readingFile = false;
+            return false;
+        }
+
+        channelState.fileBuffer = block.data;
+        channelState.fileBufferPosition = 0;
+        channelState.fileReadLastBlock = block.isLast;
+        channelState.fileNextTrack = block.nextTrack;
+        channelState.fileNextSector = block.nextSector;
+    }
+
+    if (channelState.fileBufferPosition < 0 ||
+        channelState.fileBufferPosition >= channelState.fileBuffer.size())
     {
         channelState.readingFile = false;
         return false;
     }
 
-    if (block.data.isEmpty())
-    {
-        channelState.readingFile = false;
-        return false;
-    }
-
+    // Immer nur ein Byte übertragen. Dadurch bleibt die Position
+    // auch erhalten, wenn BASIC INPUT# bereits bei CR abbricht.
     response.type = IECProtocolResponse::Type::SendData;
-    response.data = block.data;
-    response.lastBlock = block.isLast;
+    response.data = channelState.fileBuffer.mid(
+        channelState.fileBufferPosition, 1);
 
-    if (block.isLast)
+    ++channelState.fileBufferPosition;
+
+    const bool sectorFinished =
+        channelState.fileBufferPosition >= channelState.fileBuffer.size();
+
+    // EOI darf ausschließlich beim letzten Byte der gesamten Datei
+    // signalisiert werden, nicht am Ende eines normalen Sektors.
+    response.lastBlock =
+        channelState.fileReadLastBlock && sectorFinished;
+
+    if (sectorFinished)
     {
-        channelState.readingFile = false;
-    }
-    else
-    {
-        channelState.currentTrack = block.nextTrack;
-        channelState.currentSector = block.nextSector;
+        if (channelState.fileReadLastBlock)
+        {
+            channelState.readingFile = false;
+        }
+        else
+        {
+            // Erst jetzt auf den nächsten Sektor umschalten.
+            channelState.currentTrack = channelState.fileNextTrack;
+            channelState.currentSector = channelState.fileNextSector;
+
+            channelState.fileBuffer.clear();
+            channelState.fileBufferPosition = 0;
+        }
     }
 
     return true;
