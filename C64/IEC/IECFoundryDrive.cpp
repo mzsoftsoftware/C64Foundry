@@ -684,6 +684,29 @@ void IECFoundryDrive::processDosCommand(
         return;
 
     const QByteArray normalizedCommand = command.trimmed().toUpper();
+
+    // INITIALIZE: Laufwerk initialisieren, Disk-Image aber nicht verändern.
+    if (normalizedCommand == QByteArrayLiteral("I") ||
+        normalizedCommand == QByteArrayLiteral("I0"))
+    {
+        for (quint8 channel = 0; channel < 15; ++channel)
+        {
+            ChannelState* ptrChannelState =
+                findChannelState(deviceNumber, channel);
+
+            if (ptrChannelState == nullptr)
+                continue;
+
+            if (ptrChannelState->writingFile)
+                ptrDisk->cancelFileWrite(channel);
+
+            *ptrChannelState = ChannelState();
+        }
+
+        ptrDisk->setDosStatus(0, QByteArrayLiteral("OK"));
+        return;
+    }
+
     const int separatorPosition = normalizedCommand.indexOf(':');
 
     if (separatorPosition <= 0)
