@@ -178,7 +178,22 @@ bool IECFoundryDrive::insertImage(const quint8 deviceNumber, const QString& file
 {
     IECFoundryDisk* ptrDisk = findDisk(deviceNumber);
 
-    if (ptrDisk == nullptr || !ptrDisk->insertImage(fileName))
+    if (ptrDisk == nullptr)
+        return false;
+
+    DiskChannelState& diskState = m_channelStates[ptrDisk->slotIndex()];
+
+    for (int channel = 0; channel < diskState.channels.size(); ++channel)
+    {
+        ChannelState& channelState = diskState.channels[channel];
+
+        if (channelState.writingFile)
+            ptrDisk->cancelFileWrite(static_cast<quint8>(channel));
+
+        channelState = ChannelState();
+    }
+
+    if (!ptrDisk->insertImage(fileName))
         return false;
 
     IECFoundryDiskConfiguration* ptrConfiguration =
@@ -197,7 +212,22 @@ bool IECFoundryDrive::ejectImage(const quint8 deviceNumber)
 {
     IECFoundryDisk* ptrDisk = findDisk(deviceNumber);
 
-    if (ptrDisk == nullptr || !ptrDisk->ejectImage())
+    if (ptrDisk == nullptr)
+        return false;
+
+    DiskChannelState& diskState = m_channelStates[ptrDisk->slotIndex()];
+
+    for (int channel = 0; channel < diskState.channels.size(); ++channel)
+    {
+        ChannelState& channelState = diskState.channels[channel];
+
+        if (channelState.writingFile)
+            ptrDisk->cancelFileWrite(static_cast<quint8>(channel));
+
+        channelState = ChannelState();
+    }
+
+    if (!ptrDisk->ejectImage())
         return false;
 
     IECFoundryDiskConfiguration* ptrConfiguration =
@@ -223,10 +253,20 @@ void IECFoundryDrive::reset()
 {
     m_events.clear();
 
-    for (DiskChannelState& diskState : m_channelStates)
+    for (int slotIndex = 0; slotIndex < m_channelStates.size(); ++slotIndex)
     {
-        for (ChannelState& channelState : diskState.channels)
+        IECFoundryDisk* ptrDisk = m_disks.value(slotIndex);
+        DiskChannelState& diskState = m_channelStates[slotIndex];
+
+        for (int channel = 0; channel < diskState.channels.size(); ++channel)
+        {
+            ChannelState& channelState = diskState.channels[channel];
+
+            if (ptrDisk != nullptr && channelState.writingFile)
+                ptrDisk->cancelFileWrite(static_cast<quint8>(channel));
+
             channelState = ChannelState();
+        }
     }
 
     for (IECFoundryDisk* ptrDisk : m_disks)
@@ -235,8 +275,6 @@ void IECFoundryDrive::reset()
         ptrDisk->takeImageEvents();
     }
 }
-
-
 
 void IECFoundryDrive::processEvent(
     const IECProtocolEvent& event,
@@ -263,6 +301,9 @@ void IECFoundryDrive::processEvent(
         break;
 
     case IECProtocolEvent::Type::Open:
+        if (ptrChannelState->writingFile)
+            ptrDisk->cancelFileWrite(event.secondaryAddress);
+
         *ptrChannelState = ChannelState();
         ptrChannelState->opened = true;
         ptrChannelState->type = event.secondaryAddress == 15
@@ -271,66 +312,147 @@ void IECFoundryDrive::processEvent(
         break;
 
     case IECProtocolEvent::Type::Close:
+        if (ptrChannelState->writingFile)
+        {
+            if (ptrChannelState->sequentialWrite)
+                ptrDisk->finishFileWrite(event.secondaryAddress);
+            else
+                ptrDisk->cancelFileWrite(event.secondaryAddress);
+        }
+
         *ptrChannelState = ChannelState();
         break;
 
     case IECProtocolEvent::Type::ByteReceived:
-        if (event.mode == IECProtocolEvent::Mode::Listen)
+        if (event.mode != IECProtocolEvent::Mode::Listen)
+            break;
+
+        if (ptrChannelState->type == ChannelType::File &&
+            ptrChannelState->saveNameReceived &&
+            ptrChannelState->writingFile)
+        {
+            QByteArray byte;
+            byte.append(static_cast<char>(event.value));
+
+            if (!ptrDisk->appendFileWriteData(event.secondaryAddress, byte))
+            {
+                ptrChannelState->writingFile = false;
+                break;
+            }
+
+            if (event.eoi && !ptrChannelState->sequentialWrite)
+            {
+                ptrDisk->finishFileWrite(event.secondaryAddress);
+                ptrChannelState->writingFile = false;
+            }
+        }
+        else
+        {
             ptrChannelState->inputBuffer.append(static_cast<char>(event.value));
+        }
         break;
 
     case IECProtocolEvent::Type::EndOfTransmission:
-        if (event.mode == IECProtocolEvent::Mode::Listen)
+        if (event.mode != IECProtocolEvent::Mode::Listen)
+            break;
+
+        if (ptrChannelState->type == ChannelType::File)
         {
-            if (ptrChannelState->type == ChannelType::File)
+            if (!ptrChannelState->saveNameReceived)
             {
-                if (!ptrChannelState->saveNameReceived)
-                {
-                    if (!ptrChannelState->inputBuffer.isEmpty())
-                    {
-                        ptrChannelState->fileName = ptrChannelState->inputBuffer;
-                        ptrChannelState->saveNameReceived =
-                            event.secondaryAddress > 0 &&
-                            event.secondaryAddress < 15;
-                    }
-
-                    ptrChannelState->inputBuffer.clear();
-                }
-                else
-                {
-                    ptrDisk->savePrgFile(
-                        ptrChannelState->fileName,
-                        ptrChannelState->inputBuffer);
-
-                    ptrChannelState->inputBuffer.clear();
-                    ptrChannelState->saveNameReceived = false;
-                }
-            }
-            else if (ptrChannelState->type == ChannelType::DosCommand)
-            {
-                if (!ptrChannelState->inputBuffer.isEmpty())
-                    processDosCommand(event.deviceNumber, ptrDisk, ptrChannelState->inputBuffer);
-
+                QByteArray fileSpecification = ptrChannelState->inputBuffer.trimmed();
                 ptrChannelState->inputBuffer.clear();
-            }
-            else if (ptrChannelState->type == ChannelType::BlockWrite)
-            {
-                if (ptrChannelState->inputBuffer.size() != 256)
+
+                while (!fileSpecification.isEmpty() &&
+                       (fileSpecification.at(0) == '"' ||
+                        fileSpecification.at(0) == ' '))
                 {
-                    ptrDisk->setDosStatus(25, QByteArrayLiteral("WRITE ERROR"),
-                                          ptrChannelState->currentTrack,
-                                          ptrChannelState->currentSector);
-                }
-                else
-                {
-                    ptrDisk->writeSector(
-                        ptrChannelState->currentTrack,
-                        ptrChannelState->currentSector,
-                        ptrChannelState->inputBuffer);
+                    fileSpecification.remove(0, 1);
                 }
 
-                ptrChannelState->inputBuffer.clear();
+                while (!fileSpecification.isEmpty() &&
+                       (fileSpecification.endsWith('"') ||
+                        fileSpecification.endsWith(' ')))
+                {
+                    fileSpecification.chop(1);
+                }
+
+                QList<QByteArray> parameters = fileSpecification.split(',');
+                QByteArray fileName;
+
+                if (!parameters.isEmpty())
+                    fileName = parameters.first().trimmed();
+
+                if (fileName.startsWith('"'))
+                    fileName.remove(0, 1);
+
+                if (fileName.endsWith('"'))
+                    fileName.chop(1);
+
+                bool sequentialWrite = false;
+
+                for (int index = 1; index < parameters.size(); ++index)
+                {
+                    QByteArray parameter = parameters.at(index).trimmed();
+
+                    if (parameter.startsWith('"'))
+                        parameter.remove(0, 1);
+
+                    if (parameter.endsWith('"'))
+                        parameter.chop(1);
+
+                    if (parameter.toUpper() == QByteArrayLiteral("S"))
+                        sequentialWrite = true;
+                }
+
+                if (event.secondaryAddress == 0 || event.secondaryAddress >= 15)
+                {
+                    ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+                    break;
+                }
+
+                if (fileName.isEmpty())
+                {
+                    ptrDisk->setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+                    break;
+                }
+
+                if (ptrDisk->beginFileWrite(
+                        event.secondaryAddress,
+                        fileName,
+                        sequentialWrite))
+                {
+                    ptrChannelState->fileName = fileName;
+                    ptrChannelState->saveNameReceived = true;
+                    ptrChannelState->writingFile = true;
+                    ptrChannelState->sequentialWrite = sequentialWrite;
+                }
             }
+        }
+        else if (ptrChannelState->type == ChannelType::DosCommand)
+        {
+            if (!ptrChannelState->inputBuffer.isEmpty())
+                processDosCommand(event.deviceNumber, ptrDisk, ptrChannelState->inputBuffer);
+
+            ptrChannelState->inputBuffer.clear();
+        }
+        else if (ptrChannelState->type == ChannelType::BlockWrite)
+        {
+            if (ptrChannelState->inputBuffer.size() != 256)
+            {
+                ptrDisk->setDosStatus(25, QByteArrayLiteral("WRITE ERROR"),
+                                      ptrChannelState->currentTrack,
+                                      ptrChannelState->currentSector);
+            }
+            else
+            {
+                ptrDisk->writeSector(
+                    ptrChannelState->currentTrack,
+                    ptrChannelState->currentSector,
+                    ptrChannelState->inputBuffer);
+            }
+
+            ptrChannelState->inputBuffer.clear();
         }
         break;
 

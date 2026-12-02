@@ -53,6 +53,8 @@ private:
         bool opened = false;
         bool readingFile = false;
         bool saveNameReceived = false;
+        bool writingFile = false;
+        bool sequentialWrite = false;
         QByteArray fileName;
         QByteArray inputBuffer;
         QByteArray blockBuffer;
