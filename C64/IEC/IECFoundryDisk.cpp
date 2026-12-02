@@ -2165,6 +2165,7 @@ bool IECFoundryDisk::ensureRelativeDataSectors(
     return true;
 }
 
+
 bool IECFoundryDisk::openRelativeFile(
     const QByteArray& fileName,
     const quint8 requestedRecordLength,
@@ -2196,6 +2197,7 @@ bool IECFoundryDisk::openRelativeFile(
             return false;
         }
 
+        // Ohne Record-Länge darf keine neue REL-Datei angelegt werden.
         if (requestedRecordLength == 0)
         {
             setDosStatus(62, QByteArrayLiteral("FILE NOT FOUND"));
@@ -2218,17 +2220,7 @@ bool IECFoundryDisk::openRelativeFile(
 
         const QByteArray normalizedName = normalizeDiskFileName(fileName);
 
-        if (normalizedName.isEmpty() || normalizedName.size() > 16)
-        {
-            QList<QPair<quint8, quint8>> allocatedSectors;
-            allocatedSectors.append(qMakePair(sideTrack, sideSector));
-            releaseDiskSectors(allocatedSectors);
-
-            setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
-            return false;
-        }
-
-        for (int index = 0; index < normalizedName.size(); ++index)
+        for (int index = 0; index < normalizedName.size() && index < 16; ++index)
             directoryEntry[3 + index] = normalizedName.at(index);
 
         directoryEntry[19] = static_cast<char>(sideTrack);
@@ -2247,10 +2239,6 @@ bool IECFoundryDisk::openRelativeFile(
 
         if (sideOffset < 0 || sideOffset + 256 > m_imageData.size())
         {
-            QList<QPair<quint8, quint8>> allocatedSectors;
-            allocatedSectors.append(qMakePair(sideTrack, sideSector));
-            releaseDiskSectors(allocatedSectors);
-
             setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
             return false;
         }
@@ -2271,12 +2259,8 @@ bool IECFoundryDisk::openRelativeFile(
         const quint8 existingLength =
             static_cast<quint8>(directoryEntry.at(21));
 
-        if (existingLength == 0 || existingLength > 254)
-        {
-            setDosStatus(66, QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"));
-            return false;
-        }
-
+        // Record-Länge 0 bedeutet: vorhandene REL-Datei mit
+        // der im Directory gespeicherten Länge öffnen.
         if (requestedRecordLength != 0 &&
             existingLength != requestedRecordLength)
         {
