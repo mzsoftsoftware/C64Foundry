@@ -360,7 +360,9 @@ void IECFoundryDrive::processEvent(
         {
             if (!ptrChannelState->saveNameReceived)
             {
-                QByteArray fileSpecification = ptrChannelState->inputBuffer.trimmed();
+                QByteArray fileSpecification =
+                    ptrChannelState->inputBuffer.trimmed();
+
                 ptrChannelState->inputBuffer.clear();
 
                 while (!fileSpecification.isEmpty() &&
@@ -377,7 +379,9 @@ void IECFoundryDrive::processEvent(
                     fileSpecification.chop(1);
                 }
 
-                QList<QByteArray> parameters = fileSpecification.split(',');
+                const QList<QByteArray> parameters =
+                    fileSpecification.split(',');
+
                 QByteArray fileName;
 
                 if (!parameters.isEmpty())
@@ -388,6 +392,14 @@ void IECFoundryDrive::processEvent(
 
                 if (fileName.endsWith('"'))
                     fileName.chop(1);
+
+                bool replaceExistingFile = false;
+
+                if (fileName.left(3).toUpper() == QByteArrayLiteral("@0:"))
+                {
+                    replaceExistingFile = true;
+                    fileName.remove(0, 3);
+                }
 
                 if (fileName.isEmpty())
                 {
@@ -419,14 +431,17 @@ void IECFoundryDrive::processEvent(
                     if (parameter.endsWith('"'))
                         parameter.chop(1);
 
-                    if (parameter.toUpper() == QByteArrayLiteral("S"))
+                    parameter = parameter.toUpper();
+
+                    if (parameter == QByteArrayLiteral("S"))
                         sequentialWrite = true;
                 }
 
                 if (ptrDisk->beginFileWrite(
                         event.secondaryAddress,
                         fileName,
-                        sequentialWrite))
+                        sequentialWrite,
+                        replaceExistingFile))
                 {
                     ptrChannelState->saveNameReceived = true;
                     ptrChannelState->writingFile = true;

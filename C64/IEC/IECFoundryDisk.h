@@ -83,7 +83,7 @@ public:
     void setDosStatus(quint8 code, const QByteArray& message, quint8 track = 0, quint8 sector = 0);
     QByteArray takeDosStatus();
 
-    bool beginFileWrite(quint8 channel, const QByteArray& fileName, bool sequential);
+    bool beginFileWrite(quint8 channel, const QByteArray& fileName, bool sequential, bool replaceExisting = false);
     bool appendFileWriteData(quint8 channel, const QByteArray& data);
     bool finishFileWrite(quint8 channel);
     void cancelFileWrite(quint8 channel);
@@ -110,8 +110,11 @@ private:
         QByteArray fileName;
         QByteArray buffer;
         QList<QPair<quint8, quint8>> sectors;
+        QList<QPair<quint8, quint8>> replacedSectors;
         quint32 dataSize = 0;
+        int replacedDirectoryEntryPosition = -1;
         bool sequential = false;
+        bool replacingExisting = false;
     };
 
     bool allocateWriteSector(quint8& track, quint8& sector);
@@ -119,6 +122,8 @@ private:
     bool releaseFileWriteSectors(const FileWriteState& state);
     bool findDirectoryEntryPosition(int& entryPosition);
     bool fileNameExists(const QByteArray& fileName) const;
+    bool findExistingFileEntry(const QByteArray& fileName, int& directoryEntryPosition, QList<QPair<quint8, quint8>>& sectors) const;
+    bool releaseDiskSectors(const QList<QPair<quint8, quint8>>& sectors);
 
 private:
     DiskId m_diskId = 0;
