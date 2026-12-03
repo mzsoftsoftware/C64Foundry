@@ -1,22 +1,25 @@
 # Work Package: IECSystem
 
-**Status:** Implemented and integrated into the IEC architecture refactor  
-**Historical purpose:** Introduce the central IEC runtime component  
-**Current source of truth:** [IEC architecture](../architecture/IEC.md) and [IEC architecture refactoring](IEC-REFACTOR.md)
+**Status:** Completed  
+**Purpose:** Historical record of the central IEC runtime implementation  
+**Current architecture:** [IEC Subsystem Architecture](../architecture/IEC.md)  
+**Runtime and threading:** [Emulator Runtime](../architecture/EMULATION.md)
 
-## 1. Result
+## Result
 
-The `IECSystem` work package established the central IEC runtime boundary and has been implemented and committed as part of the broader IEC architecture refactor.
+This work package introduced `IECSystem` as the central IEC runtime boundary.
 
-The worker creates `IECSystem`. The system creates and owns its internal infrastructure:
+The worker creates and owns the runtime components. `IECSystem` owns its internal IEC infrastructure:
 
 - `IECBus`
-- one central `IECProtocol`
+- One central `IECProtocol`
 - `IECDeviceManager`
 
-The worker separately owns `IECDeviceFactory`. The factory owns concrete IEC devices. `IECSystem` does not own the factory, a concrete Drive or another `IECSystem`.
+The worker separately owns `IECDeviceFactory`. The factory creates and owns concrete IEC devices.
 
-## 2. Implemented runtime integration
+`IECSystem` does not own the factory or concrete devices.
+
+## Runtime integration
 
 The worker construction order is:
 
@@ -32,44 +35,48 @@ Destruction is in reverse order:
 3. `IECDeviceFactory`
 4. `C64Machine`
 
-The scheduler receives `C64Machine*` and `IECSystem*`. Its `clock()` advances the machine and then the IEC system exactly once per cycle. The worker does not independently clock the IEC system.
+The scheduler receives `C64Machine*` and `IECSystem*`. Its `clock()` advances the machine and then the IEC system exactly once per cycle.
 
-## 3. Responsibilities
+The worker does not independently clock the IEC system.
 
-`IECSystem` is responsible for the central IEC infrastructure, its internal connections, reset coordination, device lifecycle coordination and collection of generic IEC events.
+## Responsibilities
 
-`IECDeviceFactory` is a separate worker-owned component responsible for creating and owning concrete devices and their backend resources.
+`IECSystem` is responsible for:
 
-`IECDeviceManager` is a generic non-owning registry/router. It does not create, own or destroy devices.
+- Central IEC infrastructure and internal connections.
+- Coordinating protocol events and device responses.
+- Managing configured device registration and removal.
+- Coordinating reset.
+- Collecting generic system and device events.
+- Processing generic system and device requests.
 
-The worker communicates with IEC through `IECSystem` and does not depend on concrete printer, drive or disk classes.
+`IECDeviceFactory` creates and owns concrete devices.
 
-## 4. Device model clarified after this work package
+`IECDeviceManager` is a generic, non-owning registry and router. It does not create, own or destroy devices.
 
-The original draft referred to drive disk states but did not clearly distinguish the IEC device from its internal disks. The agreed model is now:
+## Device model
 
-- `IECFoundryDrive` is one `IECDevice`.
-- The drive may expose any configured subset of IEC numbers #8, #9, #10 and #11.
+The agreed device model is:
+
+- `IECFoundryDrive` is one generic `IECDevice`.
+- A drive may reserve multiple IEC addresses.
 - The drive owns its internal `IECFoundryDisk` objects.
-- `IECFoundryDisk` is not an `IECDevice` and has no IEC number.
-- Each `IECFoundryDisk` manages one `DiskImage` and provides track/sector access.
-- The drive uses a fixed four-entry pointer array for slots #8–#11; `nullptr` means that slot is unused.
-- A disk swap changes the disk object assigned to a slot, not the IEC number exposed by that slot.
+- `IECFoundryDisk` is not an `IECDevice` and has no IEC address.
+- The drive maps an addressed IEC number to its corresponding disk slot.
 
-These decisions supersede the older wording in this work package about separate disk devices.
+The current details of drive and disk behavior are maintained in the [IEC architecture document](../architecture/IEC.md).
 
-## 5. Historical scope and outcome
+## Historical scope
 
-The original work package proposed:
+The original work package covered:
 
-- centralizing bus, protocol and manager ownership in `IECSystem`;
-- moving IEC runtime composition into the worker;
-- using one scheduler-controlled IEC clock path;
-- keeping concrete device ownership in the factory;
-- forwarding generic device events to the worker.
+- Centralizing bus, protocol and manager ownership in `IECSystem`.
+- Moving IEC runtime composition into the worker.
+- Using one scheduler-controlled IEC clock path.
+- Keeping concrete device ownership in the factory.
+- Forwarding generic device events to the worker.
 
-Those architectural goals are now integrated. The remaining generic manager, central protocol and concrete-device migration work is tracked in [IEC-REFACTOR.md](IEC-REFACTOR.md).
+These architectural goals are implemented and integrated.
 
-## 6. Maintenance note
+This document is retained as a concise implementation record. It is not an API specification or a list of remaining tasks.
 
-This document is retained as implementation history. Do not use its original draft interface lists as the current API specification. The current architecture and remaining implementation sequence are maintained in `architecture/IEC.md` and `IEC-REFACTOR.md`.

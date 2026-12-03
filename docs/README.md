@@ -1,23 +1,34 @@
 # C64Foundry Documentation
 
-This directory contains the project's technical documentation and the current development work package.
+This directory contains the project's architecture documentation, development workflow and completed implementation work packages.
 
 ## Architecture
 
-- [Architecture overview](architecture/ARCHITECTURE.md) — high-level application and emulator structure.
-- [IEC architecture](architecture/IEC.md) — agreed target architecture for IEC bus, protocol, device management and device lifecycle.
-- [Emulation execution](architecture/EMULATION.md) — worker, thread and scheduler responsibilities.
+- [Architecture overview](architecture/ARCHITECTURE.md) — application structure, layering and ownership principles.
+- [IEC subsystem](architecture/IEC.md) — IEC bus, protocol, device management and Foundry Drive/Disk responsibilities.
+- [Emulator runtime](architecture/EMULATION.md) — controller, worker, scheduler and runtime lifecycle.
 
 ## Development
 
-- [Development workflow](DEVELOPMENT.md) — collaboration, implementation and documentation workflow.
+- [Development workflow](DEVELOPMENT.md) — collaboration, implementation steps and coding conventions.
 
-## Current work
+## Historical work packages
 
-- [IEC architecture refactoring](work-packages/IEC-REFACTOR.md) — current decisions, scope, implementation order and next step.
+- [IECSystem](work-packages/IEC-SYSTEM.md) — completed introduction of the central IEC runtime component.
 
-## Keeping these documents current
+## Project planning
 
-Architecture documents describe stable responsibilities and agreed design decisions. Work-package documents describe the current implementation task and are updated as decisions are made and code is completed.
+The current project priorities and implementation status are maintained in the repository root:
 
-When an architectural decision changes, update the relevant architecture document and the current work-package document. Do not leave contradictory historical proposals in the active documentation.
+- [Roadmap](../ROADMAP.md)
+- [TODO list](../TODO.md)
+
+## Documentation rules
+
+- Architecture documents describe the current agreed design and responsibilities.
+- The roadmap describes the larger development direction.
+- The TODO list describes current implementation status and open work.
+- Completed work packages may be retained as concise historical records.
+- Do not keep obsolete implementation plans or duplicate descriptions of the same architecture.
+- When implementation or an accepted design decision changes, update the relevant source-of-truth document.
+

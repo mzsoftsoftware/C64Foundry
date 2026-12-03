@@ -2,27 +2,25 @@
 
 ## Purpose
 
-This document records the responsibilities and ownership of `EmulatorController`, `EmulatorWorker`, `IECSystem`, `IECDeviceFactory` and `EmulationScheduler`.
+This document describes the responsibilities and ownership of `EmulatorController`, `EmulatorWorker`, `IECSystem`, `IECDeviceFactory` and `EmulationScheduler`.
 
-It distinguishes the currently committed runtime structure from responsibilities that remain inside the ongoing IEC-device migration.
+It records the integrated runtime architecture and its lifecycle rules.
 
 ## `EmulatorController`
 
-The controller is the external control boundary for the emulator runtime. It is not limited to GUI-to-emulator communication; other clients may connect to its request and notification interface.
+The controller is the external control boundary for the emulator runtime.
 
 Responsibilities:
 
 - Own and manage the worker and its `QThread`.
-- Forward emulator and IEC requests to the worker using the established queued signal/slot mechanism.
+- Forward emulator and IEC requests to the worker through the established queued signal/slot mechanism.
 - Receive worker notifications and expose them through controller signals.
-- Keep request/response routing separate for emulator requests and IEC requests.
+- Keep emulator request/response routing separate from IEC request/response routing.
 - Avoid owning or directly managing IEC infrastructure.
 - Avoid constructing concrete IEC devices.
 - Avoid exposing the machine or its internal runtime objects.
 
-The controller communicates through signals and slots. It does not need to know about `IECBus`, `IECProtocol`, `IECDeviceManager`, `IECDeviceFactory` or individual IEC device classes.
-
-The controller does not maintain a second copy of worker state or own program-load sequencing. Higher-level callers compose the required emulator requests.
+The controller does not need to know about `IECBus`, `IECProtocol`, `IECDeviceManager`, `IECDeviceFactory` or individual IEC device classes.
 
 ## `EmulatorWorker`
 
@@ -49,7 +47,7 @@ The destruction order is the reverse:
 3. `IECDeviceFactory`
 4. `C64Machine`
 
-This order matters: `IECSystem` must be torn down while the factory-owned devices still exist, so manager registrations and non-owning references can be removed safely before the factory destroys those devices.
+This order matters: `IECSystem` must be destroyed while factory-owned devices still exist, so manager registrations and non-owning references can be removed safely before the factory destroys those devices.
 
 The worker:
 
@@ -58,9 +56,7 @@ The worker:
 - Delegates cycle advancement to `EmulationScheduler`.
 - Uses `IECSystem` for IEC reset, requests and event collection.
 - Forwards generic IEC system/device event batches to the controller.
-- Does not know concrete IEC devices, the drive implementation or disk-image classes.
-
-The worker's destructor does not perform an independent emulation shutdown sequence. The run-loop shutdown path is responsible for stopping emulation and performing the final machine power-off.
+- Does not depend on concrete IEC device or disk-image classes.
 
 ## `IECSystem`
 
@@ -69,23 +65,12 @@ The worker's destructor does not perform an independent emulation shutdown seque
 It owns:
 
 - `IECBus`
-- one central `IECProtocol`
+- One central `IECProtocol`
 - `IECDeviceManager`
 
-It is constructed by the worker with the machine and factory dependencies it needs. It creates and connects its own internal IEC infrastructure.
+It coordinates the protocol, generic device routing, configured device lifecycle, reset and event collection.
 
-`IECSystem` does not own `IECDeviceFactory` and does not own a concrete drive. It coordinates device lifecycle and routing with the factory and manager.
-
-Responsibilities include:
-
-- Connecting the IEC bus to the C64 machine.
-- Advancing the central IEC protocol through one runtime path.
-- Coordinating protocol events, manager dispatch and protocol responses.
-- Resetting IEC protocol/device state when requested.
-- Managing configured device registration and removal in cooperation with the factory.
-- Collecting generic system and device events for the worker.
-
-The system must not create an `IECSystem` inside itself or maintain a second owner for its internal infrastructure.
+`IECSystem` does not own `IECDeviceFactory` or concrete IEC devices. It uses the factory to create and destroy devices and the manager to register and route them.
 
 ## `IECDeviceFactory`
 
@@ -96,7 +81,7 @@ The factory is owned by the worker. It creates and owns concrete IEC devices and
 - The factory does not participate in the per-cycle hot path.
 - Devices are unregistered from the manager before the factory destroys them.
 
-The Foundry Drive is one factory-owned IEC device. Its internal disk objects are owned by the drive, not separately registered with the manager.
+The Foundry Drive is one factory-owned IEC device. Its internal `IECFoundryDisk` objects are owned by the drive and are not registered with the manager.
 
 ## `EmulationScheduler`
 
@@ -115,7 +100,7 @@ For each emulated cycle, `clock()` advances:
 
 `runCycles()` repeatedly invokes `clock()`.
 
-The worker does not call `IECSystem::clock()` separately. This avoids duplicate IEC advancement and keeps the machine/IEC ordering in one place.
+The worker does not call `IECSystem::clock()` separately. This avoids duplicate IEC advancement and keeps machine/IEC ordering in one place.
 
 ## Request and event flow
 
@@ -126,13 +111,15 @@ The worker does not call `IECSystem::clock()` separately. This avoids duplicate 
 - The worker forwards event batches through controller-facing signals.
 - The GUI and other clients do not receive live pointers to worker-owned runtime objects.
 
-Device-specific GUI operations use the generic IEC request mechanism and `DeviceId`. Concrete request execution performs any required type validation at the device boundary; the worker and controller do not need concrete device dependencies.
+Device-specific GUI operations use the generic IEC request mechanism and `DeviceId`. The worker and controller do not need concrete device dependencies.
 
 ## Reset and shutdown
 
-`EmulatorWorker` delegates IEC reset semantics to `IECSystem::reset()` for power-on and hard-reset operations. It does not reset individual concrete devices itself.
+`EmulatorWorker` delegates IEC reset semantics to `IECSystem::reset()` for power-on and hard-reset operations.
 
 The worker's run loop owns final machine shutdown. Object destruction then follows the dependency order described above.
+
+Resetting the IEC runtime must reset transient protocol and device state without unintentionally changing persistent device configuration or disk-image assignments.
 
 ## Thread affinity and lifecycle
 
@@ -148,7 +135,7 @@ The worker's run loop owns final machine shutdown. Object destruction then follo
 The hot path is the repeated execution path used while the emulator is running.
 
 - No device creation or destruction.
-- No registration/unregistration.
+- No registration or unregistration.
 - No dynamic list reconstruction.
 - No unnecessary signal/slot dispatch for synchronous per-cycle work.
 - No avoidable temporary allocations or data copies.
@@ -158,11 +145,24 @@ The hot path is the repeated execution path used while the emulator is running.
 
 ## Implementation status
 
-Committed and completed in the current refactor:
+The runtime architecture is integrated:
 
-- `EmulatorController` ownership and request/notification boundary.
-- `EmulatorWorker` runtime ownership and lifecycle.
-- `EmulationScheduler` central machine/IEC clock path.
-- `IECSystem` as the central IEC infrastructure owner.
+- `EmulatorController` provides the external request and notification boundary.
+- `EmulatorWorker` owns the runtime components and controls their lifecycle.
+- `EmulationScheduler` provides the central machine/IEC clock path.
+- `IECSystem` owns the central IEC infrastructure.
+- `IECDeviceFactory` owns concrete IEC devices.
+- `IECDeviceManager` provides generic multi-address registration and event routing.
 
-The generic device-manager implementation and migration of the old protocol/device implementations are still in progress. See [IEC-REFACTOR](../work-packages/IEC-REFACTOR.md) for the current sequence.
+The Foundry Drive and Disk implementation is also integrated for the currently agreed D64 and DOS command scope. Its responsibilities and limitations are documented in [IEC Subsystem Architecture](IEC.md).
+
+This document describes runtime ownership and threading. It is not a feature roadmap for individual IEC devices.
+
+## Performance and architectural non-goals
+
+- No concrete IEC device dependencies in `EmulatorController` or `EmulatorWorker`.
+- No device creation or destruction in the normal emulation-cycle path.
+- No per-device protocol instances.
+- No direct GUI access to worker-owned runtime objects.
+- No second owner for factory-owned devices.
+
