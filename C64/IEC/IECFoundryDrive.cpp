@@ -279,6 +279,7 @@ void IECFoundryDrive::reset()
 
 
 
+
 void IECFoundryDrive::processEvent(
     const IECProtocolEvent& event,
     IECProtocolResponse& response)
@@ -325,9 +326,21 @@ void IECFoundryDrive::processEvent(
         if (ptrChannelState->writingFile)
         {
             if (ptrChannelState->sequentialWrite)
-                ptrDisk->finishFileWrite(event.secondaryAddress);
+            {
+                const bool success =
+                    ptrDisk->finishFileWrite(event.secondaryAddress);
+
+                qDebug().noquote()
+                    << "DRIVE SAVE FINISH:"
+                    << "Device=" << event.deviceNumber
+                    << "Channel=" << event.secondaryAddress
+                    << "Success=" << success
+                    << "DOS Status=" << QString::fromLatin1(ptrDisk->dosStatusText());
+            }
             else
+            {
                 ptrDisk->cancelFileWrite(event.secondaryAddress);
+            }
         }
 
         *ptrChannelState = ChannelState();
@@ -385,7 +398,16 @@ void IECFoundryDrive::processEvent(
 
             if (event.eoi && !ptrChannelState->sequentialWrite)
             {
-                ptrDisk->finishFileWrite(event.secondaryAddress);
+                const bool success =
+                    ptrDisk->finishFileWrite(event.secondaryAddress);
+
+                qDebug().noquote()
+                    << "DRIVE SAVE FINISH:"
+                    << "Device=" << event.deviceNumber
+                    << "Channel=" << event.secondaryAddress
+                    << "Success=" << success
+                    << "DOS Status=" << QString::fromLatin1(ptrDisk->dosStatusText());
+
                 ptrChannelState->writingFile = false;
             }
         }
@@ -759,6 +781,22 @@ void IECFoundryDrive::processEvent(
         break;
 
     case IECProtocolEvent::Type::SecondaryAddressReceived:
+        // Der DOS-Kanal wird beim LISTEN bereits durch die Sekundäradresse
+        // ausgewählt. Ein separates Open-Ereignis kommt dafür nicht immer.
+        if (event.mode == IECProtocolEvent::Mode::Listen &&
+            event.secondaryAddress == 15 &&
+            !ptrChannelState->opened)
+        {
+            *ptrChannelState = ChannelState();
+            ptrChannelState->opened = true;
+            ptrChannelState->type = ChannelType::DosCommand;
+
+            qDebug().noquote()
+                << "DOS CHANNEL INITIALIZED:"
+                << "Device=" << event.deviceNumber
+                << "SA=" << event.secondaryAddress;
+        }
+
         if (event.mode != IECProtocolEvent::Mode::Talk)
             break;
 
@@ -905,6 +943,7 @@ void IECFoundryDrive::processEvent(
         break;
     }
 }
+
 
 void IECFoundryDrive::collectDiskEvents()
 {
