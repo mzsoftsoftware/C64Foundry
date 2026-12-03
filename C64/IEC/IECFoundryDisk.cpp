@@ -1580,41 +1580,222 @@ bool IECFoundryDisk::fileNameExists(const QByteArray& fileName) const
 
 bool IECFoundryDisk::findDirectoryEntryPosition(int& entryPosition)
 {
+    entryPosition = -1;
+
+    if (!imageValid())
+    {
+        setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
+        return false;
+    }
+
     quint8 directoryTrack = 18;
     quint8 directorySector = 1;
-    QSet<quint16> visited;
+
+    quint8 lastDirectoryTrack = 0;
+    quint8 lastDirectorySector = 0;
+
+    QSet<quint16> visitedDirectorySectors;
 
     while (directoryTrack != 0)
     {
-        const quint16 key = (static_cast<quint16>(directoryTrack) << 8) | directorySector;
+        if (directoryTrack != 18 ||
+            directorySector == 0 ||
+            directorySector >= sectorsOnTrack(directoryTrack))
+        {
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
+            return false;
+        }
 
-        if (visited.contains(key))
-            break;
+        const quint16 directoryKey =
+            (static_cast<quint16>(directoryTrack) << 8) |
+            directorySector;
 
-        visited.insert(key);
+        if (visitedDirectorySectors.contains(directoryKey))
+        {
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
+            return false;
+        }
 
-        const int offset = sectorOffset(directoryTrack, directorySector);
+        visitedDirectorySectors.insert(directoryKey);
 
-        if (offset < 0 || offset + 256 > m_imageData.size())
-            break;
+        const int directoryOffset =
+            sectorOffset(directoryTrack, directorySector);
 
-        const QByteArray directory = m_imageData.mid(offset, 256);
+        if (directoryOffset < 0 ||
+            directoryOffset + 256 > m_imageData.size())
+        {
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
+            return false;
+        }
 
-        for (int currentOffset = 2; currentOffset + 29 < 256; currentOffset += 32)
+        const QByteArray directory =
+            m_imageData.mid(directoryOffset, 256);
+
+        for (int currentOffset = 2;
+             currentOffset + 29 < 256;
+             currentOffset += 32)
         {
             if (static_cast<quint8>(directory.at(currentOffset)) == 0)
             {
-                entryPosition = offset + currentOffset;
+                entryPosition = directoryOffset + currentOffset;
                 return true;
             }
         }
 
-        directoryTrack = static_cast<quint8>(directory.at(0));
-        directorySector = static_cast<quint8>(directory.at(1));
+        lastDirectoryTrack = directoryTrack;
+        lastDirectorySector = directorySector;
+
+        directoryTrack =
+            static_cast<quint8>(directory.at(0));
+
+        directorySector =
+            static_cast<quint8>(directory.at(1));
     }
 
-    setDosStatus(72, QByteArrayLiteral("DISK FULL"));
-    return false;
+    if (lastDirectoryTrack != 18 ||
+        lastDirectorySector == 0)
+    {
+        setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+        return false;
+    }
+
+    // Die vorhandene Directory-Kette ist vollständig belegt.
+    // Jetzt wird ein weiterer Sektor auf Track 18 gesucht.
+    const int bamOffset = sectorOffset(18, 0);
+    const int lastDirectoryOffset =
+        sectorOffset(lastDirectoryTrack, lastDirectorySector);
+
+    if (bamOffset < 0 ||
+        lastDirectoryOffset < 0 ||
+        bamOffset + 256 > m_imageData.size() ||
+        lastDirectoryOffset + 256 > m_imageData.size())
+    {
+        setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+        return false;
+    }
+
+    QByteArray bam =
+        m_imageData.mid(bamOffset, 256);
+
+    const int trackBamOffset =
+        4 + ((18 - 1) * 4);
+
+    if (trackBamOffset + 3 >= bam.size())
+    {
+        setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+        return false;
+    }
+
+    const quint8 freeCount =
+        static_cast<quint8>(bam.at(trackBamOffset));
+
+    if (freeCount == 0)
+    {
+        setDosStatus(72, QByteArrayLiteral("DISK FULL"));
+        return false;
+    }
+
+    quint8 newDirectorySector = 0;
+
+    // Sektor 0 enthält die BAM, Sektor 1 ist das erste Directory.
+    // Freie Directory-Sektoren liegen daher zwischen 2 und 18.
+    for (quint8 sector = 2; sector < sectorsOnTrack(18); ++sector)
+    {
+        const int bitmapByte =
+            trackBamOffset + 1 + (sector / 8);
+
+        const quint8 bitmap =
+            static_cast<quint8>(bam.at(bitmapByte));
+
+        const quint8 mask =
+            static_cast<quint8>(1U << (sector % 8));
+
+        if ((bitmap & mask) != 0)
+        {
+            newDirectorySector = sector;
+            break;
+        }
+    }
+
+    if (newDirectorySector == 0)
+    {
+        setDosStatus(72, QByteArrayLiteral("DISK FULL"));
+        return false;
+    }
+
+    // Den neuen Directory-Sektor in der BAM reservieren.
+    const int newDirectoryBitmapByte =
+        trackBamOffset + 1 + (newDirectorySector / 8);
+
+    const quint8 newDirectoryMask =
+        static_cast<quint8>(1U << (newDirectorySector % 8));
+
+    bam[newDirectoryBitmapByte] =
+        static_cast<char>(
+            static_cast<quint8>(bam.at(newDirectoryBitmapByte)) &
+            static_cast<quint8>(~newDirectoryMask));
+
+    bam[trackBamOffset] =
+        static_cast<char>(freeCount - 1);
+
+    // Den bisherigen letzten Directory-Sektor verknüpfen.
+    QByteArray lastDirectory =
+        m_imageData.mid(lastDirectoryOffset, 256);
+
+    lastDirectory[0] = static_cast<char>(18);
+    lastDirectory[1] = static_cast<char>(newDirectorySector);
+
+    // Neuen Directory-Sektor vollständig initialisieren.
+    QByteArray newDirectory(256, '\0');
+
+    newDirectory[0] = 0;
+    newDirectory[1] = static_cast<char>(0xFF);
+
+    const int newDirectoryOffset =
+        sectorOffset(18, newDirectorySector);
+
+    if (newDirectoryOffset < 0 ||
+        newDirectoryOffset + 256 > m_imageData.size())
+    {
+        setDosStatus(
+            71,
+            QByteArrayLiteral("DIRECTORY ERROR"),
+            18,
+            newDirectorySector);
+        return false;
+    }
+
+    // Alle drei Änderungen erst nach erfolgreicher Vorbereitung
+    // in das Image übernehmen.
+    m_imageData.replace(bamOffset, 256, bam);
+
+    m_imageData.replace(
+        lastDirectoryOffset,
+        256,
+        lastDirectory);
+
+    m_imageData.replace(
+        newDirectoryOffset,
+        256,
+        newDirectory);
+
+    m_imageModified = true;
+
+    entryPosition = newDirectoryOffset + 2;
+
+    return true;
 }
 
 bool IECFoundryDisk::releaseFileWriteSectors(
@@ -2480,18 +2661,20 @@ bool IECFoundryDisk::validateDiskInternal()
     QByteArray bam = m_imageData.mid(bamOffset, 256);
 
     // Alle Daten-Tracks zunächst vollständig freigeben.
-    // Track 18 enthält BAM und Directory und wird nicht als
-    // normaler Daten-Track verwendet.
     for (int track = 1; track <= 35; ++track)
     {
         const int bamTrackOffset = 4 + ((track - 1) * 4);
 
         if (track == 18)
         {
-            bam[bamTrackOffset] = 0;
-            bam[bamTrackOffset + 1] = 0;
-            bam[bamTrackOffset + 2] = 0;
-            bam[bamTrackOffset + 3] = 0;
+            // Track 18:
+            // Sektor 0 = BAM
+            // Sektor 1 = erstes Directory
+            // Sektoren 2 bis 18 = weitere Directory-Sektoren
+            bam[bamTrackOffset] = static_cast<char>(17);
+            bam[bamTrackOffset + 1] = static_cast<char>(0xFC);
+            bam[bamTrackOffset + 2] = static_cast<char>(0xFF);
+            bam[bamTrackOffset + 3] = static_cast<char>(0x07);
             continue;
         }
 
@@ -2500,11 +2683,16 @@ bool IECFoundryDisk::validateDiskInternal()
         bam[bamTrackOffset] = static_cast<char>(sectorCount);
 
         for (int bitmapIndex = 0; bitmapIndex < 3; ++bitmapIndex)
-            bam[bamTrackOffset + 1 + bitmapIndex] = static_cast<char>(0xFF);
+        {
+            bam[bamTrackOffset + 1 + bitmapIndex] =
+                static_cast<char>(0xFF);
+        }
 
         for (int sector = sectorCount; sector < 24; ++sector)
         {
-            const int bitmapByte = bamTrackOffset + 1 + (sector / 8);
+            const int bitmapByte =
+                bamTrackOffset + 1 + (sector / 8);
+
             const quint8 mask =
                 static_cast<quint8>(1U << (sector % 8));
 
@@ -2514,42 +2702,6 @@ bool IECFoundryDisk::validateDiskInternal()
         }
     }
 
-    const auto markSectorAllocated =
-        [&bam](const quint8 track, const quint8 sector) -> bool
-    {
-        if (track < 1 || track > 35 ||
-            sector >= IECFoundryDisk::sectorsOnTrack(track))
-        {
-            return false;
-        }
-
-        if (track == 18)
-            return true;
-
-        const int bamTrackOffset = 4 + ((track - 1) * 4);
-        const int bitmapByte = bamTrackOffset + 1 + (sector / 8);
-        const quint8 mask =
-            static_cast<quint8>(1U << (sector % 8));
-
-        quint8 bitmap = static_cast<quint8>(bam.at(bitmapByte));
-
-        if ((bitmap & mask) == 0)
-            return true;
-
-        bam[bitmapByte] = static_cast<char>(
-            bitmap & static_cast<quint8>(~mask));
-
-        const quint8 freeCount =
-            static_cast<quint8>(bam.at(bamTrackOffset));
-
-        if (freeCount == 0)
-            return false;
-
-        bam[bamTrackOffset] = static_cast<char>(freeCount - 1);
-
-        return true;
-    };
-
     quint8 directoryTrack = 18;
     quint8 directorySector = 1;
 
@@ -2558,10 +2710,14 @@ bool IECFoundryDisk::validateDiskInternal()
     while (directoryTrack != 0)
     {
         if (directoryTrack != 18 ||
+            directorySector == 0 ||
             directorySector >= sectorsOnTrack(directoryTrack))
         {
-            setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"),
-                         directoryTrack, directorySector);
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
             return false;
         }
 
@@ -2571,12 +2727,30 @@ bool IECFoundryDisk::validateDiskInternal()
 
         if (visitedDirectorySectors.contains(directoryKey))
         {
-            setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"),
-                         directoryTrack, directorySector);
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
             return false;
         }
 
         visitedDirectorySectors.insert(directoryKey);
+
+        // Auch die verwendeten Directory-Sektoren müssen in der
+        // BAM als belegt markiert sein.
+        if (!markSectorAllocatedInBam(
+                bam,
+                directoryTrack,
+                directorySector))
+        {
+            setDosStatus(
+                66,
+                QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                directoryTrack,
+                directorySector);
+            return false;
+        }
 
         const int directoryOffset =
             sectorOffset(directoryTrack, directorySector);
@@ -2584,8 +2758,11 @@ bool IECFoundryDisk::validateDiskInternal()
         if (directoryOffset < 0 ||
             directoryOffset + 256 > m_imageData.size())
         {
-            setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"),
-                         directoryTrack, directorySector);
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
             return false;
         }
 
@@ -2626,31 +2803,48 @@ bool IECFoundryDisk::validateDiskInternal()
                         sideSectors,
                         dataSectors))
                 {
-                    setDosStatus(66,
-                                 QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
-                                 directoryTrack,
-                                 directorySector);
+                    setDosStatus(
+                        66,
+                        QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                        directoryTrack,
+                        directorySector);
                     return false;
                 }
 
                 for (const QPair<quint8, quint8>& position : sideSectors)
                 {
-                    if (!markSectorAllocated(position.first, position.second))
+                    if (position.first == 18)
+                        continue;
+
+                    if (!markSectorAllocatedInBam(
+                            bam,
+                            position.first,
+                            position.second))
                     {
-                        setDosStatus(66,
-                                     QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
-                                     position.first, position.second);
+                        setDosStatus(
+                            66,
+                            QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                            position.first,
+                            position.second);
                         return false;
                     }
                 }
 
                 for (const QPair<quint8, quint8>& position : dataSectors)
                 {
-                    if (!markSectorAllocated(position.first, position.second))
+                    if (position.first == 18)
+                        continue;
+
+                    if (!markSectorAllocatedInBam(
+                            bam,
+                            position.first,
+                            position.second))
                     {
-                        setDosStatus(66,
-                                     QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
-                                     position.first, position.second);
+                        setDosStatus(
+                            66,
+                            QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                            position.first,
+                            position.second);
                         return false;
                     }
                 }
@@ -2659,8 +2853,12 @@ bool IECFoundryDisk::validateDiskInternal()
             }
 
             // PRG, SEQ und USR besitzen eine normale Sektorkette.
-            if (fileTypeId != 1 && fileTypeId != 2 && fileTypeId != 3)
+            if (fileTypeId != 1 &&
+                fileTypeId != 2 &&
+                fileTypeId != 3)
+            {
                 continue;
+            }
 
             quint8 fileTrack =
                 static_cast<quint8>(directoryEntry.at(1));
@@ -2676,9 +2874,11 @@ bool IECFoundryDisk::validateDiskInternal()
                     fileTrack > 35 ||
                     fileSector >= sectorsOnTrack(fileTrack))
                 {
-                    setDosStatus(66,
-                                 QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
-                                 fileTrack, fileSector);
+                    setDosStatus(
+                        66,
+                        QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                        fileTrack,
+                        fileSector);
                     return false;
                 }
 
@@ -2688,30 +2888,40 @@ bool IECFoundryDisk::validateDiskInternal()
 
                 if (visitedFileSectors.contains(fileKey))
                 {
-                    setDosStatus(66,
-                                 QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
-                                 fileTrack, fileSector);
+                    setDosStatus(
+                        66,
+                        QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                        fileTrack,
+                        fileSector);
                     return false;
                 }
 
                 visitedFileSectors.insert(fileKey);
 
-                if (!markSectorAllocated(fileTrack, fileSector))
+                if (!markSectorAllocatedInBam(
+                        bam,
+                        fileTrack,
+                        fileSector))
                 {
-                    setDosStatus(66,
-                                 QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
-                                 fileTrack, fileSector);
+                    setDosStatus(
+                        66,
+                        QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                        fileTrack,
+                        fileSector);
                     return false;
                 }
 
-                const int fileOffset = sectorOffset(fileTrack, fileSector);
+                const int fileOffset =
+                    sectorOffset(fileTrack, fileSector);
 
                 if (fileOffset < 0 ||
                     fileOffset + 256 > m_imageData.size())
                 {
-                    setDosStatus(66,
-                                 QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
-                                 fileTrack, fileSector);
+                    setDosStatus(
+                        66,
+                        QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                        fileTrack,
+                        fileSector);
                     return false;
                 }
 
@@ -2739,6 +2949,7 @@ bool IECFoundryDisk::validateDiskInternal()
     m_imageModified = true;
 
     setDosStatus(0, QByteArrayLiteral("OK"));
+
     return true;
 }
 
@@ -3948,6 +4159,53 @@ bool IECFoundryDisk::copyFiles(
     }
 
     setDosStatus(0, QByteArrayLiteral("OK"));
+
+    return true;
+}
+
+bool IECFoundryDisk::markSectorAllocatedInBam(
+    QByteArray& bam,
+    const quint8 track,
+    const quint8 sector) const
+{
+    if (bam.size() != 256 ||
+        track < 1 ||
+        track > 35 ||
+        sector >= sectorsOnTrack(track))
+    {
+        return false;
+    }
+
+    const int trackBamOffset = 4 + ((track - 1) * 4);
+    const int bitmapByte = trackBamOffset + 1 + (sector / 8);
+
+    if (trackBamOffset + 3 >= bam.size() ||
+        bitmapByte >= bam.size())
+    {
+        return false;
+    }
+
+    const quint8 mask =
+        static_cast<quint8>(1U << (sector % 8));
+
+    const quint8 bitmap =
+        static_cast<quint8>(bam.at(bitmapByte));
+
+    // Der Sektor ist bereits als belegt markiert.
+    if ((bitmap & mask) == 0)
+        return true;
+
+    const quint8 freeCount =
+        static_cast<quint8>(bam.at(trackBamOffset));
+
+    if (freeCount == 0)
+        return false;
+
+    bam[bitmapByte] =
+        static_cast<char>(bitmap & static_cast<quint8>(~mask));
+
+    bam[trackBamOffset] =
+        static_cast<char>(freeCount - 1);
 
     return true;
 }

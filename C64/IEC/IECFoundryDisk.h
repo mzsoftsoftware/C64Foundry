@@ -130,6 +130,7 @@ private:
     bool loadRelativeFileLayout(const QByteArray& directoryEntry, QList<QPair<quint8, quint8>>& sideSectors, QList<QPair<quint8, quint8>>& dataSectors) const;
     bool ensureRelativeDataSectors(int directoryEntryPosition, QByteArray& directoryEntry, quint16 requiredDataSectorCount, QList<QPair<quint8, quint8>>& sideSectors, QList<QPair<quint8, quint8>>& dataSectors);
     bool writeRelativeSideSectors(const QList<QPair<quint8, quint8>>& sideSectors, const QList<QPair<quint8, quint8>>& dataSectors, quint8 recordLength);
+    bool markSectorAllocatedInBam(QByteArray& bam, quint8 track, quint8 sector) const;
 
     struct FileWriteState
     {
