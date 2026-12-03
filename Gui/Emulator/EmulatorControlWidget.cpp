@@ -122,7 +122,8 @@ void EmulatorControlWidget::onStatisticsChanged(const quint64 cycles, quint64 cu
 {
     Q_UNUSED(currentCyclesPerSecond);
     ui->label_Cycles->setText(QString::number(cycles));
-    ui->label_CycleRate->setText(QString::number(averageCyclesPerSecond));
+    const double dblCycleRate = averageCyclesPerSecond / 985000.0;
+    ui->label_CycleRate->setText(QString::number(dblCycleRate, 'f', 2));
 }
 
 void EmulatorControlWidget::on_toolButton_LoadPRG_clicked()

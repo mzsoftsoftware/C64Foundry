@@ -541,7 +541,7 @@ bool IECFoundryDisk::createDirectoryEntry(
     const int entryOffset,
     QByteArray& entry)
 {
-    if (entryOffset < 2 || entryOffset + 29 >= directorySector.size())
+    if (entryOffset < 2 || entryOffset + 31 >= directorySector.size())
         return false;
 
     const quint8 fileTypeFlags =
