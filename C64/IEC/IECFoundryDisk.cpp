@@ -535,22 +535,21 @@ bool IECFoundryDisk::createDirectoryHeader(const QByteArray& bam, QByteArray& he
 }
 
 
-
 bool IECFoundryDisk::createDirectoryEntry(
     const QByteArray& directorySector,
     const int entryOffset,
     QByteArray& entry)
 {
-    if (entryOffset < 2 || entryOffset + 31 >= directorySector.size())
+    if (entryOffset < 2 || entryOffset + 29 >= directorySector.size())
         return false;
 
     const quint8 fileTypeFlags =
         static_cast<quint8>(directorySector.at(entryOffset));
 
     const quint16 blocks =
-        static_cast<quint8>(directorySector.at(entryOffset + 30)) |
+        static_cast<quint8>(directorySector.at(entryOffset + 28)) |
         (static_cast<quint16>(
-             static_cast<quint8>(directorySector.at(entryOffset + 31))) << 8);
+             static_cast<quint8>(directorySector.at(entryOffset + 29))) << 8);
 
     const QByteArray fileName = directorySector.mid(entryOffset + 3, 16);
 
@@ -561,8 +560,6 @@ bool IECFoundryDisk::createDirectoryEntry(
         const quint8 character =
             static_cast<quint8>(fileName.at(index));
 
-        // Nur die eigentliche Padding-Markierung beendet den Dateinamen.
-        // Leerzeichen innerhalb eines Dateinamens sind gültig.
         if (character == 0xA0 || character == 0x00 || character == 0x22)
         {
             nameLength = index;
@@ -1076,7 +1073,7 @@ bool IECFoundryDisk::savePrgFile(
 
         const QByteArray directorySector = workingImage.mid(offset, 256);
 
-        for (int entryOffset = 2; entryOffset + 31 < 256; entryOffset += 32)
+        for (int entryOffset = 2; entryOffset + 29 < 256; entryOffset += 32)
         {
             const quint8 fileType =
                 static_cast<quint8>(directorySector.at(entryOffset));
@@ -1276,7 +1273,7 @@ bool IECFoundryDisk::savePrgFile(
         workingImage.replace(offset, 256, sectorData);
     }
 
-    QByteArray directoryEntry(32, static_cast<char>(0x00));
+    QByteArray directoryEntry(30, static_cast<char>(0x00));
 
     for (int index = 0; index < 16; ++index)
         directoryEntry[3 + index] = static_cast<char>(0xA0);
@@ -1291,10 +1288,10 @@ bool IECFoundryDisk::savePrgFile(
     const quint16 blockCount =
         static_cast<quint16>(allocatedSectors.size());
 
-    directoryEntry[30] = static_cast<char>(blockCount & 0xFF);
-    directoryEntry[31] = static_cast<char>((blockCount >> 8) & 0xFF);
+    directoryEntry[28] = static_cast<char>(blockCount & 0xFF);
+    directoryEntry[29] = static_cast<char>((blockCount >> 8) & 0xFF);
 
-    workingImage.replace(freeDirectoryOffset, 32, directoryEntry);
+    workingImage.replace(freeDirectoryOffset, 30, directoryEntry);
     workingImage.replace(bamOffset, 256, bam);
 
     m_imageData = workingImage;
@@ -1562,7 +1559,7 @@ bool IECFoundryDisk::fileNameExists(const QByteArray& fileName) const
 
         const QByteArray directory = m_imageData.mid(offset, 256);
 
-        for (int entryOffset = 2; entryOffset + 31 < 256; entryOffset += 32)
+        for (int entryOffset = 2; entryOffset + 29 < 256; entryOffset += 32)
         {
             if (static_cast<quint8>(directory.at(entryOffset)) == 0)
                 continue;
@@ -1580,7 +1577,6 @@ bool IECFoundryDisk::fileNameExists(const QByteArray& fileName) const
 
     return false;
 }
-
 
 bool IECFoundryDisk::findDirectoryEntryPosition(int& entryPosition)
 {
@@ -1604,7 +1600,7 @@ bool IECFoundryDisk::findDirectoryEntryPosition(int& entryPosition)
 
         const QByteArray directory = m_imageData.mid(offset, 256);
 
-        for (int currentOffset = 2; currentOffset + 31 < 256; currentOffset += 32)
+        for (int currentOffset = 2; currentOffset + 29 < 256; currentOffset += 32)
         {
             if (static_cast<quint8>(directory.at(currentOffset)) == 0)
             {
@@ -1621,7 +1617,6 @@ bool IECFoundryDisk::findDirectoryEntryPosition(int& entryPosition)
     return false;
 }
 
-
 bool IECFoundryDisk::releaseFileWriteSectors(
     const FileWriteState& state)
 {
@@ -1637,7 +1632,6 @@ void IECFoundryDisk::cancelFileWrite(const quint8 channel)
 
     releaseFileWriteSectors(state);
 }
-
 
 
 bool IECFoundryDisk::finishFileWrite(const quint8 channel)
@@ -1666,85 +1660,6 @@ bool IECFoundryDisk::finishFileWrite(const quint8 channel)
         }
     }
 
-    const quint32 expectedSectorCount = (state.dataSize + 253) / 254;
-
-    qDebug().noquote()
-        << "DISK SAVE VERIFY:"
-        << "Name=" << QString::fromLatin1(state.fileName)
-        << "Size=" << state.dataSize
-        << "Sectors=" << state.sectors.size()
-        << "ExpectedSectors=" << expectedSectorCount;
-
-    if (state.sectors.size() != static_cast<int>(expectedSectorCount))
-    {
-        qWarning().noquote()
-        << "DISK SAVE VERIFY ERROR:"
-        << "Sector count mismatch!";
-    }
-
-    for (int index = 0; index < state.sectors.size(); ++index)
-    {
-        const quint8 track = state.sectors.at(index).first;
-        const quint8 sector = state.sectors.at(index).second;
-        const int offset = sectorOffset(track, sector);
-
-        if (offset < 0 || offset + 256 > m_imageData.size())
-        {
-            qWarning().noquote()
-            << "DISK SAVE VERIFY ERROR:"
-            << "Invalid sector position:"
-            << "Index=" << index
-            << "Track=" << track
-            << "Sector=" << sector;
-            continue;
-        }
-
-        quint8 expectedTrack = 0;
-        quint8 expectedSector = 0;
-
-        if (index + 1 < state.sectors.size())
-        {
-            expectedTrack = state.sectors.at(index + 1).first;
-            expectedSector = state.sectors.at(index + 1).second;
-        }
-        else
-        {
-            const quint32 previousDataSize =
-                static_cast<quint32>(index) * 254;
-
-            const quint32 lastPayloadSize =
-                state.dataSize - previousDataSize;
-
-            expectedSector = static_cast<quint8>(lastPayloadSize + 1);
-        }
-
-        const quint8 actualTrack =
-            static_cast<quint8>(m_imageData.at(offset));
-
-        const quint8 actualSector =
-            static_cast<quint8>(m_imageData.at(offset + 1));
-
-        const bool linkCorrect =
-            actualTrack == expectedTrack &&
-            actualSector == expectedSector;
-
-        qDebug().noquote()
-            << "DISK SAVE SECTOR:"
-            << "Index=" << index
-            << "TS=" << QStringLiteral("%1/%2").arg(track).arg(sector)
-            << "ActualLink=" << QStringLiteral("%1/%2").arg(actualTrack).arg(actualSector)
-            << "ExpectedLink=" << QStringLiteral("%1/%2").arg(expectedTrack).arg(expectedSector)
-            << "OK=" << linkCorrect;
-
-        if (!linkCorrect)
-        {
-            qWarning().noquote()
-            << "DISK SAVE VERIFY ERROR:"
-            << "Wrong sector link at"
-            << track << sector;
-        }
-    }
-
     int directoryEntryPosition = state.replacedDirectoryEntryPosition;
 
     if (!state.replacingExisting)
@@ -1757,14 +1672,14 @@ bool IECFoundryDisk::finishFileWrite(const quint8 channel)
     }
 
     if (directoryEntryPosition < 0 ||
-        directoryEntryPosition + 32 > m_imageData.size())
+        directoryEntryPosition + 30 > m_imageData.size())
     {
         setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
         cancelFileWrite(channel);
         return false;
     }
 
-    QByteArray directoryEntry(32, static_cast<char>(0x00));
+    QByteArray directoryEntry(30, static_cast<char>(0x00));
 
     for (int index = 0; index < 16; ++index)
         directoryEntry[3 + index] = static_cast<char>(0xA0);
@@ -1792,11 +1707,10 @@ bool IECFoundryDisk::finishFileWrite(const quint8 channel)
     const quint16 blockCount =
         static_cast<quint16>(state.sectors.size());
 
-    // Directory-Blockanzahl: Bytes 30 und 31.
-    directoryEntry[30] =
+    directoryEntry[28] =
         static_cast<char>(blockCount & 0xFF);
 
-    directoryEntry[31] =
+    directoryEntry[29] =
         static_cast<char>((blockCount >> 8) & 0xFF);
 
     if (state.replacingExisting)
@@ -1809,17 +1723,8 @@ bool IECFoundryDisk::finishFileWrite(const quint8 channel)
         }
     }
 
-    m_imageData.replace(directoryEntryPosition, 32, directoryEntry);
+    m_imageData.replace(directoryEntryPosition, 30, directoryEntry);
     m_imageModified = true;
-
-    qDebug().noquote()
-        << "DISK SAVE DIRECTORY:"
-        << "Name=" << QString::fromLatin1(state.fileName)
-        << "StartTS="
-        << static_cast<quint8>(directoryEntry.at(1))
-        << static_cast<quint8>(directoryEntry.at(2))
-        << "Blocks=" << blockCount
-        << "Position=" << directoryEntryPosition;
 
     m_fileWriteStates.remove(channel);
 
@@ -1864,7 +1769,7 @@ bool IECFoundryDisk::findExistingFileEntry(
             m_imageData.mid(directoryOffset, 256);
 
         for (int entryOffset = 2;
-             entryOffset + 31 < 256;
+             entryOffset + 29 < 256;
              entryOffset += 32)
         {
             if (static_cast<quint8>(directory.at(entryOffset)) == 0)
@@ -2014,7 +1919,7 @@ bool IECFoundryDisk::findRelativeFileEntry(
 
         const QByteArray sector = m_imageData.mid(offset, 256);
 
-        for (int entryOffset = 2; entryOffset + 31 < 256; entryOffset += 32)
+        for (int entryOffset = 2; entryOffset + 29 < 256; entryOffset += 32)
         {
             const quint8 fileType =
                 static_cast<quint8>(sector.at(entryOffset));
@@ -2029,7 +1934,7 @@ bool IECFoundryDisk::findRelativeFileEntry(
                 continue;
 
             directoryEntryPosition = offset + entryOffset;
-            directoryEntry = sector.mid(entryOffset, 32);
+            directoryEntry = sector.mid(entryOffset, 30);
             return true;
         }
 
@@ -2203,7 +2108,8 @@ bool IECFoundryDisk::ensureRelativeDataSectors(
 {
     if (requiredDataSectorCount > 720 ||
         directoryEntryPosition < 0 ||
-        directoryEntryPosition + 32 > m_imageData.size())
+        directoryEntryPosition + 30 > m_imageData.size() ||
+        directoryEntry.size() < 30)
     {
         setDosStatus(72, QByteArrayLiteral("DISK FULL"));
         return false;
@@ -2259,15 +2165,14 @@ bool IECFoundryDisk::ensureRelativeDataSectors(
     const quint16 blockCount =
         static_cast<quint16>(sideSectors.size() + dataSectors.size());
 
-    directoryEntry[30] = static_cast<char>(blockCount & 0xFF);
-    directoryEntry[31] = static_cast<char>((blockCount >> 8) & 0xFF);
+    directoryEntry[28] = static_cast<char>(blockCount & 0xFF);
+    directoryEntry[29] = static_cast<char>((blockCount >> 8) & 0xFF);
 
-    m_imageData.replace(directoryEntryPosition, 32, directoryEntry);
+    m_imageData.replace(directoryEntryPosition, 30, directoryEntry);
     m_imageModified = true;
 
     return true;
 }
-
 
 bool IECFoundryDisk::openRelativeFile(
     const QByteArray& fileName,
@@ -2549,18 +2454,7 @@ bool IECFoundryDisk::writeRelativeRecord(
 
 bool IECFoundryDisk::validateDisk()
 {
-    qDebug().noquote()
-    << "DISK VALIDATE START:"
-    << imageFileName();
-
-    const bool result = validateDiskInternal();
-
-    qDebug().noquote()
-        << "DISK VALIDATE RESULT:"
-        << (result ? "OK" : "ERROR")
-        << dosStatusText().trimmed();
-
-    return result;
+    return validateDiskInternal();
 }
 
 bool IECFoundryDisk::validateDiskInternal()
@@ -2697,7 +2591,7 @@ bool IECFoundryDisk::validateDiskInternal()
             m_imageData.mid(directoryOffset, 256);
 
         for (int entryOffset = 2;
-             entryOffset + 31 < 256;
+             entryOffset + 29 < 256;
              entryOffset += 32)
         {
             const quint8 fileType =
@@ -2718,16 +2612,7 @@ bool IECFoundryDisk::validateDiskInternal()
             const quint8 fileTypeId = fileType & 0x07U;
 
             const QByteArray directoryEntry =
-                directorySectorData.mid(entryOffset, 32);
-
-            const QByteArray fileName =
-                directoryEntry.mid(3, 16).trimmed();
-
-            qDebug().noquote()
-                << "DISK VALIDATE ENTRY:"
-                << "Name=" << QString::fromLatin1(fileName)
-                << "Type=" << QString::number(fileType, 16)
-                << "Directory=" << directoryTrack << directorySector;
+                directorySectorData.mid(entryOffset, 30);
 
             if (fileTypeId == 4)
             {
@@ -2780,12 +2665,6 @@ bool IECFoundryDisk::validateDiskInternal()
 
             quint8 fileSector =
                 static_cast<quint8>(directoryEntry.at(2));
-
-            qDebug().noquote()
-                << "DISK VALIDATE FILE START:"
-                << QString::fromLatin1(fileName)
-                << "Track=" << fileTrack
-                << "Sector=" << fileSector;
 
             QSet<quint16> visitedFileSectors;
 
@@ -2860,8 +2739,6 @@ bool IECFoundryDisk::validateDiskInternal()
     setDosStatus(0, QByteArrayLiteral("OK"));
     return true;
 }
-
-
 
 bool IECFoundryDisk::allocateDiskSector(
     const quint8 track,

@@ -1093,29 +1093,10 @@ void IECFoundryDrive::processDosCommand(
     ++m_dosCommandSequence;
     m_lastDosCommandSequence = m_dosCommandSequence;
 
-    qDebug().noquote()
-        << "DOS CMD RX:"
-        << "Sequence=" << m_dosCommandSequence
-        << "Device=" << deviceNumber
-        << "Command=" << QString::fromLatin1(command);
-
     if (ptrDisk == nullptr)
-    {
-        qDebug().noquote()
-        << "DOS CMD RESULT:"
-        << "Sequence=" << m_dosCommandSequence
-        << "ERROR: Disk pointer is null";
-
         return;
-    }
 
     processDosCommandInternal(deviceNumber, ptrDisk, command);
-
-    qDebug().noquote()
-        << "DOS CMD RESULT:"
-        << "Sequence=" << m_dosCommandSequence
-        << "Command=" << QString::fromLatin1(command)
-        << "Status=" << ptrDisk->dosStatusText().trimmed();
 }
 
 void IECFoundryDrive::processDosCommandInternal(
