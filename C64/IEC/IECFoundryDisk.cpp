@@ -1276,7 +1276,10 @@ bool IECFoundryDisk::savePrgFile(
         workingImage.replace(offset, 256, sectorData);
     }
 
-    QByteArray directoryEntry(32, static_cast<char>(0xA0));
+    QByteArray directoryEntry(32, static_cast<char>(0x00));
+
+    for (int index = 0; index < 16; ++index)
+        directoryEntry[3 + index] = static_cast<char>(0xA0);
 
     directoryEntry[0] = static_cast<char>(0x82);
     directoryEntry[1] = static_cast<char>(allocatedSectors.first().first);
@@ -1761,7 +1764,10 @@ bool IECFoundryDisk::finishFileWrite(const quint8 channel)
         return false;
     }
 
-    QByteArray directoryEntry(32, static_cast<char>(0xA0));
+    QByteArray directoryEntry(32, static_cast<char>(0x00));
+
+    for (int index = 0; index < 16; ++index)
+        directoryEntry[3 + index] = static_cast<char>(0xA0);
 
     directoryEntry[0] =
         static_cast<char>(state.sequential ? 0x81 : 0x82);
