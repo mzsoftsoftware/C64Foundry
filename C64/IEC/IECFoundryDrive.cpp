@@ -1152,6 +1152,31 @@ void IECFoundryDrive::processDosCommand(
             ptrDisk->renameFile(newFileName, oldFileName);
             return;
         }
+        if (commandName == QByteArrayLiteral("N") ||
+            commandName == QByteArrayLiteral("N0") ||
+            commandName == QByteArrayLiteral("NEW") ||
+            commandName == QByteArrayLiteral("NEW0"))
+        {
+            const QList<QByteArray> parameters =
+                arguments.split(',');
+
+            if (parameters.size() != 2)
+            {
+                ptrDisk->setDosStatus(
+                    30,
+                    QByteArrayLiteral("SYNTAX ERROR"));
+                return;
+            }
+
+            const QByteArray diskName =
+                parameters.at(0).trimmed();
+
+            const QByteArray diskId =
+                parameters.at(1).trimmed();
+
+            ptrDisk->formatDisk(diskName, diskId);
+            return;
+        }
     }
 
     processDosCommandInternal(deviceNumber, ptrDisk, command);

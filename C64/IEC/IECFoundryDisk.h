@@ -83,6 +83,7 @@ public:
     bool savePrgFile(const QByteArray& fileName, const QByteArray& data);
     bool scratchFiles(const QList<QByteArray>& fileNamePatterns);
     bool renameFile(const QByteArray& newFileName, const QByteArray& oldFileName);
+    bool formatDisk(const QByteArray& diskName, const QByteArray& diskId);
 
     bool createDirectoryProgram(QByteArray& program);
     bool openFile(const QByteArray& fileName, FileOpenResult& result);

@@ -3313,3 +3313,130 @@ bool IECFoundryDisk::renameFile(
 
     return true;
 }
+
+bool IECFoundryDisk::formatDisk(
+    const QByteArray& diskName,
+    const QByteArray& diskId)
+{
+    m_lastError.clear();
+
+    if (!imageValid())
+    {
+        setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
+        return false;
+    }
+
+    const QByteArray normalizedDiskName =
+        normalizeDiskFileName(diskName);
+
+    const QByteArray normalizedDiskId =
+        normalizeDiskFileName(diskId);
+
+    constexpr int RequiredImageSize = 174848;
+
+    if (m_imageData.size() < RequiredImageSize ||
+        normalizedDiskName.isEmpty() ||
+        normalizedDiskName.size() > 16 ||
+        normalizedDiskId.isEmpty() ||
+        normalizedDiskId.size() > 2 ||
+        normalizedDiskName.contains(',') ||
+        normalizedDiskId.contains(','))
+    {
+        setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+        return false;
+    }
+
+    QByteArray bam(256, '\0');
+    QByteArray directory(256, '\0');
+
+    // BAM-Kopf und erster Directory-Sektor.
+    bam[0] = static_cast<char>(18);
+    bam[1] = static_cast<char>(1);
+    bam[2] = 'A';
+    bam[3] = static_cast<char>(0);
+
+    // Alle Tracks zunächst vollständig freigeben.
+    for (int track = 1; track <= 35; ++track)
+    {
+        const int bamTrackOffset = 4 + ((track - 1) * 4);
+
+        if (track == 18)
+        {
+            // Track 18 enthält BAM und Directory.
+            // Sektor 0 und 1 bleiben reserviert.
+            bam[bamTrackOffset] = static_cast<char>(17);
+            bam[bamTrackOffset + 1] = static_cast<char>(0xFC);
+            bam[bamTrackOffset + 2] = static_cast<char>(0xFF);
+            bam[bamTrackOffset + 3] = static_cast<char>(0x07);
+            continue;
+        }
+
+        const int sectorCount = sectorsOnTrack(track);
+
+        bam[bamTrackOffset] = static_cast<char>(sectorCount);
+
+        for (int bitmapIndex = 0; bitmapIndex < 3; ++bitmapIndex)
+            bam[bamTrackOffset + 1 + bitmapIndex] =
+                static_cast<char>(0xFF);
+
+        for (int sector = sectorCount; sector < 24; ++sector)
+        {
+            const int bitmapByte =
+                bamTrackOffset + 1 + (sector / 8);
+
+            const quint8 mask =
+                static_cast<quint8>(1U << (sector % 8));
+
+            bam[bitmapByte] = static_cast<char>(
+                static_cast<quint8>(bam.at(bitmapByte)) &
+                static_cast<quint8>(~mask));
+        }
+    }
+
+    // Diskettenname, ID und DOS-Typ.
+    for (int index = 0; index < 16; ++index)
+        bam[144 + index] = static_cast<char>(0xA0);
+
+    for (int index = 0; index < normalizedDiskName.size(); ++index)
+        bam[144 + index] = normalizedDiskName.at(index);
+
+    bam[160] = static_cast<char>(0xA0);
+    bam[161] = static_cast<char>(0xA0);
+
+    bam[162] = normalizedDiskId.at(0);
+    bam[163] = normalizedDiskId.size() > 1
+                   ? normalizedDiskId.at(1)
+                   : static_cast<char>(0xA0);
+
+    bam[164] = static_cast<char>(0xA0);
+    bam[165] = '2';
+    bam[166] = 'A';
+    bam[167] = static_cast<char>(0xA0);
+
+    // Das Directory beginnt auf Track 18, Sektor 1.
+    // 0/0xFF kennzeichnet das Ende der Directory-Kette.
+    directory[0] = static_cast<char>(0);
+    directory[1] = static_cast<char>(0xFF);
+
+    const int bamOffset = sectorOffset(18, 0);
+    const int directoryOffset = sectorOffset(18, 1);
+
+    if (bamOffset < 0 ||
+        directoryOffset < 0 ||
+        bamOffset + 256 > m_imageData.size() ||
+        directoryOffset + 256 > m_imageData.size())
+    {
+        setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+        return false;
+    }
+
+    // Erst nach vollständiger Vorbereitung beide Sektoren ersetzen.
+    m_imageData.replace(bamOffset, 256, bam);
+    m_imageData.replace(directoryOffset, 256, directory);
+
+    m_imageModified = true;
+
+    setDosStatus(0, QByteArrayLiteral("OK"));
+
+    return true;
+}
