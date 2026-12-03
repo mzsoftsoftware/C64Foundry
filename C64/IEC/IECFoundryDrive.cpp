@@ -1152,6 +1152,114 @@ void IECFoundryDrive::processDosCommand(
             ptrDisk->renameFile(newFileName, oldFileName);
             return;
         }
+        if (commandName == QByteArrayLiteral("C") ||
+            commandName == QByteArrayLiteral("C0") ||
+            commandName == QByteArrayLiteral("COPY") ||
+            commandName == QByteArrayLiteral("COPY0"))
+        {
+            const int equalsPosition = arguments.indexOf('=');
+
+            if (equalsPosition <= 0 ||
+                equalsPosition >= arguments.size() - 1 ||
+                arguments.indexOf('=', equalsPosition + 1) >= 0)
+            {
+                ptrDisk->setDosStatus(
+                    30,
+                    QByteArrayLiteral("SYNTAX ERROR"));
+                return;
+            }
+
+            QByteArray newFileName =
+                arguments.left(equalsPosition).trimmed();
+
+            if (newFileName.startsWith('"'))
+                newFileName.remove(0, 1);
+
+            if (newFileName.endsWith('"'))
+                newFileName.chop(1);
+
+            if (newFileName.startsWith("0:"))
+                newFileName.remove(0, 2);
+            else if (newFileName.contains(':'))
+            {
+                ptrDisk->setDosStatus(
+                    30,
+                    QByteArrayLiteral("SYNTAX ERROR"));
+                return;
+            }
+
+            QList<QByteArray> sourceFileNames =
+                arguments.mid(equalsPosition + 1).split(',');
+
+            if (sourceFileNames.isEmpty() ||
+                sourceFileNames.size() > 4)
+            {
+                ptrDisk->setDosStatus(
+                    30,
+                    QByteArrayLiteral("SYNTAX ERROR"));
+                return;
+            }
+
+            for (QByteArray& sourceFileName : sourceFileNames)
+            {
+                sourceFileName = sourceFileName.trimmed();
+
+                if (sourceFileName.startsWith('"'))
+                    sourceFileName.remove(0, 1);
+
+                if (sourceFileName.endsWith('"'))
+                    sourceFileName.chop(1);
+
+                if (sourceFileName.startsWith("0:"))
+                    sourceFileName.remove(0, 2);
+                else if (sourceFileName.contains(':'))
+                {
+                    ptrDisk->setDosStatus(
+                        30,
+                        QByteArrayLiteral("SYNTAX ERROR"));
+                    return;
+                }
+
+                if (sourceFileName.isEmpty())
+                {
+                    ptrDisk->setDosStatus(
+                        30,
+                        QByteArrayLiteral("SYNTAX ERROR"));
+                    return;
+                }
+            }
+
+            // Quelldateien dürfen während COPY nicht geöffnet sein.
+            for (quint8 channel = 0; channel < 15; ++channel)
+            {
+                ChannelState* ptrOpenChannel =
+                    findChannelState(deviceNumber, channel);
+
+                if (ptrOpenChannel == nullptr ||
+                    !ptrOpenChannel->opened ||
+                    ptrOpenChannel->fileName.isEmpty())
+                {
+                    continue;
+                }
+
+                const QByteArray openFileName =
+                    ptrOpenChannel->fileName.toUpper();
+
+                for (const QByteArray& sourceFileName : sourceFileNames)
+                {
+                    if (openFileName == sourceFileName.toUpper())
+                    {
+                        ptrDisk->setDosStatus(
+                            60,
+                            QByteArrayLiteral("WRITE FILE OPEN"));
+                        return;
+                    }
+                }
+            }
+
+            ptrDisk->copyFiles(newFileName, sourceFileNames);
+            return;
+        }
         if (commandName == QByteArrayLiteral("N") ||
             commandName == QByteArrayLiteral("N0") ||
             commandName == QByteArrayLiteral("NEW") ||

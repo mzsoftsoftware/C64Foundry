@@ -3440,3 +3440,514 @@ bool IECFoundryDisk::formatDisk(
 
     return true;
 }
+
+bool IECFoundryDisk::copyFiles(
+    const QByteArray& newFileName,
+    const QList<QByteArray>& sourceFileNames)
+{
+    m_lastError.clear();
+
+    if (!imageValid())
+    {
+        setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
+        return false;
+    }
+
+    if (sourceFileNames.isEmpty() ||
+        sourceFileNames.size() > 4)
+    {
+        setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+        return false;
+    }
+
+    if (!m_fileWriteStates.isEmpty())
+    {
+        setDosStatus(60, QByteArrayLiteral("WRITE FILE OPEN"));
+        return false;
+    }
+
+    const QByteArray normalizedNewName =
+        normalizeDiskFileName(newFileName);
+
+    if (normalizedNewName.isEmpty() ||
+        normalizedNewName.size() > 16 ||
+        normalizedNewName.contains('*') ||
+        normalizedNewName.contains('?'))
+    {
+        setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+        return false;
+    }
+
+    for (int index = 0; index < normalizedNewName.size(); ++index)
+    {
+        const quint8 character =
+            static_cast<quint8>(normalizedNewName.at(index));
+
+        if (character < 0x20 ||
+            character == 0x22 ||
+            character == 0x2A ||
+            character == 0x3F ||
+            character == 0x3A)
+        {
+            setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return false;
+        }
+    }
+
+    if (fileNameExists(normalizedNewName))
+    {
+        setDosStatus(63, QByteArrayLiteral("FILE EXISTS"));
+        return false;
+    }
+
+    int directoryEntryPosition = -1;
+
+    if (!findDirectoryEntryPosition(directoryEntryPosition))
+        return false;
+
+    QByteArray copiedData;
+    quint8 outputFileType = 0;
+
+    QSet<quint16> visitedSourceSectors;
+
+    for (int sourceIndex = 0;
+         sourceIndex < sourceFileNames.size();
+         ++sourceIndex)
+    {
+        const QByteArray normalizedSourceName =
+            normalizeDiskFileName(sourceFileNames.at(sourceIndex));
+
+        if (normalizedSourceName.isEmpty() ||
+            normalizedSourceName.size() > 16 ||
+            normalizedSourceName.contains('*') ||
+            normalizedSourceName.contains('?') ||
+            normalizedSourceName == normalizedNewName)
+        {
+            setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return false;
+        }
+
+        for (int index = 0; index < normalizedSourceName.size(); ++index)
+        {
+            const quint8 character =
+                static_cast<quint8>(normalizedSourceName.at(index));
+
+            if (character < 0x20 ||
+                character == 0x22 ||
+                character == 0x2A ||
+                character == 0x3F ||
+                character == 0x3A)
+            {
+                setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+                return false;
+            }
+        }
+
+        quint8 directoryTrack = 18;
+        quint8 directorySector = 1;
+
+        bool fileFound = false;
+        quint8 fileType = 0;
+        quint8 fileTrack = 0;
+        quint8 fileSector = 0;
+
+        QSet<quint16> visitedDirectorySectors;
+
+        while (directoryTrack != 0)
+        {
+            if (directoryTrack != 18 ||
+                directorySector >= sectorsOnTrack(directoryTrack))
+            {
+                setDosStatus(
+                    71,
+                    QByteArrayLiteral("DIRECTORY ERROR"),
+                    directoryTrack,
+                    directorySector);
+                return false;
+            }
+
+            const quint16 directoryKey =
+                (static_cast<quint16>(directoryTrack) << 8) |
+                directorySector;
+
+            if (visitedDirectorySectors.contains(directoryKey))
+            {
+                setDosStatus(
+                    71,
+                    QByteArrayLiteral("DIRECTORY ERROR"),
+                    directoryTrack,
+                    directorySector);
+                return false;
+            }
+
+            visitedDirectorySectors.insert(directoryKey);
+
+            const int directoryOffset =
+                sectorOffset(directoryTrack, directorySector);
+
+            if (directoryOffset < 0 ||
+                directoryOffset + 256 > m_imageData.size())
+            {
+                setDosStatus(
+                    71,
+                    QByteArrayLiteral("DIRECTORY ERROR"),
+                    directoryTrack,
+                    directorySector);
+                return false;
+            }
+
+            const QByteArray directoryData =
+                m_imageData.mid(directoryOffset, 256);
+
+            for (int entryOffset = 2;
+                 entryOffset + 29 < 256;
+                 entryOffset += 32)
+            {
+                const quint8 entryType =
+                    static_cast<quint8>(directoryData.at(entryOffset));
+
+                if (entryType == 0)
+                    continue;
+
+                const QByteArray entryName =
+                    normalizeDiskFileName(
+                        directoryData.mid(entryOffset + 3, 16));
+
+                if (entryName != normalizedSourceName)
+                    continue;
+
+                fileType = entryType & 0x07U;
+                fileTrack =
+                    static_cast<quint8>(directoryData.at(entryOffset + 1));
+                fileSector =
+                    static_cast<quint8>(directoryData.at(entryOffset + 2));
+
+                fileFound = true;
+                break;
+            }
+
+            if (fileFound)
+                break;
+
+            directoryTrack =
+                static_cast<quint8>(directoryData.at(0));
+
+            directorySector =
+                static_cast<quint8>(directoryData.at(1));
+        }
+
+        if (!fileFound)
+        {
+            setDosStatus(62, QByteArrayLiteral("FILE NOT FOUND"));
+            return false;
+        }
+
+        // Unterstützt werden SEQ, PRG und USR.
+        // REL-Dateien benötigen eine eigene Behandlung.
+        if (fileType != 1 && fileType != 2 && fileType != 3)
+        {
+            setDosStatus(64, QByteArrayLiteral("FILE TYPE MISMATCH"));
+            return false;
+        }
+
+        // Mehrere Dateien dürfen nur SEQ- oder USR-Dateien sein.
+        if (sourceFileNames.size() > 1 &&
+            fileType != 1 &&
+            fileType != 3)
+        {
+            setDosStatus(64, QByteArrayLiteral("FILE TYPE MISMATCH"));
+            return false;
+        }
+
+        if (sourceIndex == 0)
+            outputFileType = fileType;
+
+        if (fileTrack == 0)
+        {
+            if (fileSector != 0 || fileType == 2)
+            {
+                setDosStatus(
+                    66,
+                    QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"));
+                return false;
+            }
+
+            continue;
+        }
+
+        QSet<quint16> visitedFileSectors;
+
+        while (fileTrack != 0)
+        {
+            if (fileTrack > 35 ||
+                fileTrack == 18 ||
+                fileSector >= sectorsOnTrack(fileTrack))
+            {
+                setDosStatus(
+                    66,
+                    QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                    fileTrack,
+                    fileSector);
+                return false;
+            }
+
+            const quint16 sectorKey =
+                (static_cast<quint16>(fileTrack) << 8) |
+                fileSector;
+
+            if (visitedFileSectors.contains(sectorKey) ||
+                visitedSourceSectors.contains(sectorKey))
+            {
+                setDosStatus(
+                    66,
+                    QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                    fileTrack,
+                    fileSector);
+                return false;
+            }
+
+            visitedFileSectors.insert(sectorKey);
+            visitedSourceSectors.insert(sectorKey);
+
+            QByteArray sectorData;
+
+            if (!readSectorInternal(
+                    fileTrack,
+                    fileSector,
+                    sectorData,
+                    true))
+            {
+                return false;
+            }
+
+            const quint8 nextTrack =
+                static_cast<quint8>(sectorData.at(0));
+
+            const quint8 nextSector =
+                static_cast<quint8>(sectorData.at(1));
+
+            if (nextTrack != 0)
+            {
+                if (nextTrack == 18 ||
+                    sectorOffset(nextTrack, nextSector) < 0)
+                {
+                    setDosStatus(
+                        66,
+                        QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                        nextTrack,
+                        nextSector);
+                    return false;
+                }
+
+                copiedData.append(sectorData.mid(2, 254));
+            }
+            else
+            {
+                const int payloadSize =
+                    static_cast<int>(nextSector) - 1;
+
+                if (payloadSize < 0 || payloadSize > 254)
+                {
+                    setDosStatus(
+                        66,
+                        QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                        fileTrack,
+                        fileSector);
+                    return false;
+                }
+
+                copiedData.append(sectorData.mid(2, payloadSize));
+            }
+
+            fileTrack = nextTrack;
+            fileSector = nextSector;
+        }
+
+        if (fileType == 2 && copiedData.size() < 2)
+        {
+            setDosStatus(23, QByteArrayLiteral("READ ERROR"));
+            return false;
+        }
+    }
+
+    const int requiredSectorCount =
+        (copiedData.size() + 253) / 254;
+
+    const int bamOffset = sectorOffset(18, 0);
+
+    if (bamOffset < 0 ||
+        bamOffset + 256 > m_imageData.size())
+    {
+        setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+        return false;
+    }
+
+    QByteArray workingImage = m_imageData;
+    QByteArray bam = workingImage.mid(bamOffset, 256);
+
+    QList<QPair<quint8, quint8>> allocatedSectors;
+
+    for (int track = 1;
+         track <= 35 && allocatedSectors.size() < requiredSectorCount;
+         ++track)
+    {
+        if (track == 18)
+            continue;
+
+        const int trackBamOffset =
+            4 + ((track - 1) * 4);
+
+        quint8 freeCount =
+            static_cast<quint8>(bam.at(trackBamOffset));
+
+        for (int sector = 0;
+             sector < sectorsOnTrack(track) &&
+             allocatedSectors.size() < requiredSectorCount;
+             ++sector)
+        {
+            const int bitmapByte =
+                trackBamOffset + 1 + (sector / 8);
+
+            const quint8 bitmap =
+                static_cast<quint8>(bam.at(bitmapByte));
+
+            const quint8 mask =
+                static_cast<quint8>(1U << (sector % 8));
+
+            if ((bitmap & mask) == 0)
+                continue;
+
+            bam[bitmapByte] =
+                static_cast<char>(bitmap & static_cast<quint8>(~mask));
+
+            if (freeCount > 0)
+                --freeCount;
+
+            allocatedSectors.append(
+                qMakePair(
+                    static_cast<quint8>(track),
+                    static_cast<quint8>(sector)));
+        }
+
+        bam[trackBamOffset] = static_cast<char>(freeCount);
+    }
+
+    if (allocatedSectors.size() != requiredSectorCount)
+    {
+        setDosStatus(72, QByteArrayLiteral("DISK FULL"));
+        return false;
+    }
+
+    workingImage.replace(bamOffset, 256, bam);
+
+    int dataPosition = 0;
+
+    for (int index = 0; index < allocatedSectors.size(); ++index)
+    {
+        const int payloadSize =
+            qMin(254, copiedData.size() - dataPosition);
+
+        QByteArray sectorData(256, '\0');
+
+        if (index + 1 < allocatedSectors.size())
+        {
+            sectorData[0] =
+                static_cast<char>(allocatedSectors.at(index + 1).first);
+
+            sectorData[1] =
+                static_cast<char>(allocatedSectors.at(index + 1).second);
+        }
+        else
+        {
+            sectorData[0] = 0;
+            sectorData[1] =
+                static_cast<char>(payloadSize + 1);
+        }
+
+        if (payloadSize > 0)
+        {
+            sectorData.replace(
+                2,
+                payloadSize,
+                copiedData.mid(dataPosition, payloadSize));
+        }
+
+        const int offset =
+            sectorOffset(
+                allocatedSectors.at(index).first,
+                allocatedSectors.at(index).second);
+
+        if (offset < 0 ||
+            offset + 256 > workingImage.size())
+        {
+            setDosStatus(
+                66,
+                QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                allocatedSectors.at(index).first,
+                allocatedSectors.at(index).second);
+            return false;
+        }
+
+        workingImage.replace(offset, 256, sectorData);
+
+        dataPosition += payloadSize;
+    }
+
+    QByteArray directoryEntry(30, '\0');
+
+    directoryEntry[0] =
+        static_cast<char>(0x80U | outputFileType);
+
+    if (!allocatedSectors.isEmpty())
+    {
+        directoryEntry[1] =
+            static_cast<char>(allocatedSectors.first().first);
+
+        directoryEntry[2] =
+            static_cast<char>(allocatedSectors.first().second);
+    }
+
+    for (int index = 0; index < 16; ++index)
+        directoryEntry[3 + index] = static_cast<char>(0xA0);
+
+    for (int index = 0; index < normalizedNewName.size(); ++index)
+        directoryEntry[3 + index] = normalizedNewName.at(index);
+
+    const quint16 blockCount =
+        static_cast<quint16>(allocatedSectors.size());
+
+    directoryEntry[28] =
+        static_cast<char>(blockCount & 0xFF);
+
+    directoryEntry[29] =
+        static_cast<char>((blockCount >> 8) & 0xFF);
+
+    if (directoryEntryPosition < 0 ||
+        directoryEntryPosition + 30 > workingImage.size())
+    {
+        setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+        return false;
+    }
+
+    workingImage.replace(
+        directoryEntryPosition,
+        30,
+        directoryEntry);
+
+    m_imageData = workingImage;
+    m_imageModified = true;
+
+    for (const QPair<quint8, quint8>& position : allocatedSectors)
+    {
+        recordSectorAccess(
+            SectorAccessOperation::Write,
+            position.first,
+            position.second,
+            true,
+            QString());
+    }
+
+    setDosStatus(0, QByteArrayLiteral("OK"));
+
+    return true;
+}

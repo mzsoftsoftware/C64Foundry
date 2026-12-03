@@ -84,6 +84,7 @@ public:
     bool scratchFiles(const QList<QByteArray>& fileNamePatterns);
     bool renameFile(const QByteArray& newFileName, const QByteArray& oldFileName);
     bool formatDisk(const QByteArray& diskName, const QByteArray& diskId);
+    bool copyFiles(const QByteArray& newFileName, const QList<QByteArray>& sourceFileNames);
 
     bool createDirectoryProgram(QByteArray& program);
     bool openFile(const QByteArray& fileName, FileOpenResult& result);
