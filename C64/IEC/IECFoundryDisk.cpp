@@ -1945,6 +1945,7 @@ bool IECFoundryDisk::findRelativeFileEntry(
     return false;
 }
 
+
 bool IECFoundryDisk::loadRelativeFileLayout(
     const QByteArray& directoryEntry,
     QList<QPair<quint8, quint8>>& sideSectors,
@@ -1953,7 +1954,7 @@ bool IECFoundryDisk::loadRelativeFileLayout(
     sideSectors.clear();
     dataSectors.clear();
 
-    if (directoryEntry.size() != 32 ||
+    if (directoryEntry.size() != 30 ||
         (static_cast<quint8>(directoryEntry.at(0)) & 0x07U) != 4)
     {
         return false;
@@ -2174,6 +2175,7 @@ bool IECFoundryDisk::ensureRelativeDataSectors(
     return true;
 }
 
+
 bool IECFoundryDisk::openRelativeFile(
     const QByteArray& fileName,
     const quint8 requestedRecordLength,
@@ -2221,7 +2223,7 @@ bool IECFoundryDisk::openRelativeFile(
         if (!allocateWriteSector(sideTrack, sideSector))
             return false;
 
-        directoryEntry = QByteArray(32, static_cast<char>(0xA0));
+        directoryEntry = QByteArray(30, static_cast<char>(0xA0));
         directoryEntry[0] = static_cast<char>(0x84);
         directoryEntry[1] = 0;
         directoryEntry[2] = 0;
@@ -2252,7 +2254,7 @@ bool IECFoundryDisk::openRelativeFile(
         }
 
         m_imageData.replace(sideOffset, 256, sideData);
-        m_imageData.replace(directoryEntryPosition, 32, directoryEntry);
+        m_imageData.replace(directoryEntryPosition, 30, directoryEntry);
         m_imageModified = true;
 
         recordSectorAccess(
