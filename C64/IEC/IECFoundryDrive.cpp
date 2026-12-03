@@ -1085,6 +1085,7 @@ bool IECFoundryDrive::prepareNextFileBlock(
     return true;
 }
 
+
 void IECFoundryDrive::processDosCommand(
     const quint8 deviceNumber,
     IECFoundryDisk* ptrDisk,
@@ -1095,6 +1096,36 @@ void IECFoundryDrive::processDosCommand(
 
     if (ptrDisk == nullptr)
         return;
+
+    const QByteArray normalizedCommand =
+        command.trimmed().toUpper();
+
+    const int separatorPosition =
+        normalizedCommand.indexOf(':');
+
+    if (separatorPosition > 0)
+    {
+        const QByteArray commandName =
+            normalizedCommand.left(separatorPosition);
+
+        if (commandName == QByteArrayLiteral("S") ||
+            commandName == QByteArrayLiteral("S0") ||
+            commandName == QByteArrayLiteral("SCRATCH") ||
+            commandName == QByteArrayLiteral("SCRATCH0"))
+        {
+            const QByteArray arguments =
+                normalizedCommand.mid(separatorPosition + 1);
+
+            QList<QByteArray> fileNamePatterns =
+                arguments.split(',');
+
+            for (QByteArray& pattern : fileNamePatterns)
+                pattern = pattern.trimmed();
+
+            ptrDisk->scratchFiles(fileNamePatterns);
+            return;
+        }
+    }
 
     processDosCommandInternal(deviceNumber, ptrDisk, command);
 }

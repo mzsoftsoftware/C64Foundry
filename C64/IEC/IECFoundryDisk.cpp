@@ -2856,3 +2856,311 @@ bool IECFoundryDisk::allocateDiskSector(
     return true;
 }
 
+
+bool IECFoundryDisk::scratchFiles(
+    const QList<QByteArray>& fileNamePatterns)
+{
+    m_lastError.clear();
+
+    if (!imageValid())
+    {
+        setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
+        return false;
+    }
+
+    if (fileNamePatterns.isEmpty())
+    {
+        setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+        return false;
+    }
+
+    QList<QByteArray> normalizedPatterns;
+
+    for (const QByteArray& fileNamePattern : fileNamePatterns)
+    {
+        const QByteArray normalizedPattern =
+            normalizeDiskFileName(fileNamePattern);
+
+        if (normalizedPattern.isEmpty())
+        {
+            setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+            return false;
+        }
+
+        normalizedPatterns.append(normalizedPattern);
+    }
+
+    struct ScratchDirectoryEntry
+    {
+        int position = -1;
+    };
+
+    QList<ScratchDirectoryEntry> entriesToScratch;
+    QList<QPair<quint8, quint8>> sectorsToRelease;
+    QSet<quint16> visitedDirectorySectors;
+    QSet<quint16> visitedFileSectors;
+
+    quint8 directoryTrack = 18;
+    quint8 directorySector = 1;
+
+    while (directoryTrack != 0)
+    {
+        if (directoryTrack != 18 ||
+            directorySector >= sectorsOnTrack(directoryTrack))
+        {
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
+            return false;
+        }
+
+        const quint16 directoryKey =
+            (static_cast<quint16>(directoryTrack) << 8) |
+            directorySector;
+
+        if (visitedDirectorySectors.contains(directoryKey))
+        {
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
+            return false;
+        }
+
+        visitedDirectorySectors.insert(directoryKey);
+
+        const int directoryOffset =
+            sectorOffset(directoryTrack, directorySector);
+
+        if (directoryOffset < 0 ||
+            directoryOffset + 256 > m_imageData.size())
+        {
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
+            return false;
+        }
+
+        const QByteArray directoryData =
+            m_imageData.mid(directoryOffset, 256);
+
+        for (int entryOffset = 2;
+             entryOffset + 29 < 256;
+             entryOffset += 32)
+        {
+            const quint8 fileType =
+                static_cast<quint8>(directoryData.at(entryOffset));
+
+            if (fileType == 0)
+                continue;
+
+            const QByteArray existingName =
+                normalizeDiskFileName(
+                    directoryData.mid(entryOffset + 3, 16));
+
+            bool matches = false;
+
+            for (const QByteArray& pattern : normalizedPatterns)
+            {
+                if (matchesFileName(pattern, existingName))
+                {
+                    matches = true;
+                    break;
+                }
+            }
+
+            if (!matches)
+                continue;
+
+            const quint8 fileTypeId = fileType & 0x07U;
+
+            const QByteArray directoryEntry =
+                directoryData.mid(entryOffset, 30);
+
+            QList<QPair<quint8, quint8>> fileSectors;
+
+            if (fileTypeId == 4)
+            {
+                QList<QPair<quint8, quint8>> sideSectors;
+                QList<QPair<quint8, quint8>> dataSectors;
+
+                if (!loadRelativeFileLayout(
+                        directoryEntry,
+                        sideSectors,
+                        dataSectors))
+                {
+                    setDosStatus(
+                        66,
+                        QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                        directoryTrack,
+                        directorySector);
+                    return false;
+                }
+
+                fileSectors.append(sideSectors);
+                fileSectors.append(dataSectors);
+            }
+            else if (fileTypeId == 1 ||
+                     fileTypeId == 2 ||
+                     fileTypeId == 3)
+            {
+                quint8 fileTrack =
+                    static_cast<quint8>(directoryEntry.at(1));
+
+                quint8 fileSector =
+                    static_cast<quint8>(directoryEntry.at(2));
+
+                QSet<quint16> visitedSectorsInFile;
+
+                while (fileTrack != 0)
+                {
+                    if (fileTrack > 35 ||
+                        fileTrack == 18 ||
+                        fileSector >= sectorsOnTrack(fileTrack))
+                    {
+                        setDosStatus(
+                            66,
+                            QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                            fileTrack,
+                            fileSector);
+                        return false;
+                    }
+
+                    const quint16 fileKey =
+                        (static_cast<quint16>(fileTrack) << 8) |
+                        fileSector;
+
+                    if (visitedSectorsInFile.contains(fileKey))
+                    {
+                        setDosStatus(
+                            66,
+                            QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                            fileTrack,
+                            fileSector);
+                        return false;
+                    }
+
+                    visitedSectorsInFile.insert(fileKey);
+
+                    const int fileOffset =
+                        sectorOffset(fileTrack, fileSector);
+
+                    if (fileOffset < 0 ||
+                        fileOffset + 256 > m_imageData.size())
+                    {
+                        setDosStatus(
+                            66,
+                            QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                            fileTrack,
+                            fileSector);
+                        return false;
+                    }
+
+                    fileSectors.append(qMakePair(fileTrack, fileSector));
+
+                    const QByteArray fileSectorData =
+                        m_imageData.mid(fileOffset, 256);
+
+                    fileTrack =
+                        static_cast<quint8>(fileSectorData.at(0));
+
+                    fileSector =
+                        static_cast<quint8>(fileSectorData.at(1));
+                }
+            }
+            else
+            {
+                setDosStatus(
+                    66,
+                    QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                    directoryTrack,
+                    directorySector);
+                return false;
+            }
+
+            for (const QPair<quint8, quint8>& position : fileSectors)
+            {
+                const quint8 track = position.first;
+                const quint8 sector = position.second;
+
+                if (track < 1 ||
+                    track > 35 ||
+                    track == 18 ||
+                    sector >= sectorsOnTrack(track))
+                {
+                    setDosStatus(
+                        66,
+                        QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                        track,
+                        sector);
+                    return false;
+                }
+
+                const quint16 sectorKey =
+                    (static_cast<quint16>(track) << 8) | sector;
+
+                if (visitedFileSectors.contains(sectorKey))
+                {
+                    setDosStatus(
+                        66,
+                        QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"),
+                        track,
+                        sector);
+                    return false;
+                }
+
+                visitedFileSectors.insert(sectorKey);
+                sectorsToRelease.append(position);
+            }
+
+            ScratchDirectoryEntry scratchEntry;
+            scratchEntry.position = directoryOffset + entryOffset;
+            entriesToScratch.append(scratchEntry);
+        }
+
+        directoryTrack =
+            static_cast<quint8>(directoryData.at(0));
+
+        directorySector =
+            static_cast<quint8>(directoryData.at(1));
+    }
+
+    if (!releaseDiskSectors(sectorsToRelease))
+    {
+        setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+        return false;
+    }
+
+    for (const ScratchDirectoryEntry& entry : entriesToScratch)
+    {
+        if (entry.position < 0 ||
+            entry.position >= m_imageData.size())
+        {
+            setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+            return false;
+        }
+
+        // Nur den Dateityp löschen.
+        // Name und Sektoradressen bleiben für eine mögliche
+        // spätere Wiederherstellung erhalten.
+        m_imageData[entry.position] = 0;
+        m_imageModified = true;
+    }
+
+    const quint8 scratchedCount =
+        static_cast<quint8>(entriesToScratch.size());
+
+    setDosStatus(
+        1,
+        QByteArrayLiteral("FILES SCRATCHED"),
+        scratchedCount,
+        0);
+
+    return true;
+}
+
