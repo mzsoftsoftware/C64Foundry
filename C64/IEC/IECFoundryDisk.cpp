@@ -3164,3 +3164,152 @@ bool IECFoundryDisk::scratchFiles(
     return true;
 }
 
+bool IECFoundryDisk::renameFile(
+    const QByteArray& newFileName,
+    const QByteArray& oldFileName)
+{
+    m_lastError.clear();
+
+    if (!imageValid())
+    {
+        setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
+        return false;
+    }
+
+    const QByteArray normalizedNewName =
+        normalizeDiskFileName(newFileName);
+
+    const QByteArray normalizedOldName =
+        normalizeDiskFileName(oldFileName);
+
+    if (normalizedNewName.isEmpty() ||
+        normalizedOldName.isEmpty() ||
+        normalizedNewName.size() > 16 ||
+        normalizedOldName.size() > 16 ||
+        normalizedNewName.contains('*') ||
+        normalizedNewName.contains('?') ||
+        normalizedOldName.contains('*') ||
+        normalizedOldName.contains('?'))
+    {
+        setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+        return false;
+    }
+
+    if (normalizedNewName == normalizedOldName)
+    {
+        setDosStatus(0, QByteArrayLiteral("OK"));
+        return true;
+    }
+
+    int oldEntryPosition = -1;
+    bool newNameExists = false;
+
+    quint8 directoryTrack = 18;
+    quint8 directorySector = 1;
+
+    QSet<quint16> visitedDirectorySectors;
+
+    while (directoryTrack != 0)
+    {
+        if (directoryTrack != 18 ||
+            directorySector >= sectorsOnTrack(directoryTrack))
+        {
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
+            return false;
+        }
+
+        const quint16 directoryKey =
+            (static_cast<quint16>(directoryTrack) << 8) |
+            directorySector;
+
+        if (visitedDirectorySectors.contains(directoryKey))
+        {
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
+            return false;
+        }
+
+        visitedDirectorySectors.insert(directoryKey);
+
+        const int directoryOffset =
+            sectorOffset(directoryTrack, directorySector);
+
+        if (directoryOffset < 0 ||
+            directoryOffset + 256 > m_imageData.size())
+        {
+            setDosStatus(
+                71,
+                QByteArrayLiteral("DIRECTORY ERROR"),
+                directoryTrack,
+                directorySector);
+            return false;
+        }
+
+        const QByteArray directoryData =
+            m_imageData.mid(directoryOffset, 256);
+
+        for (int entryOffset = 2;
+             entryOffset + 29 < 256;
+             entryOffset += 32)
+        {
+            const quint8 fileType =
+                static_cast<quint8>(directoryData.at(entryOffset));
+
+            if (fileType == 0)
+                continue;
+
+            const QByteArray existingName =
+                normalizeDiskFileName(
+                    directoryData.mid(entryOffset + 3, 16));
+
+            if (existingName == normalizedOldName)
+                oldEntryPosition = directoryOffset + entryOffset;
+
+            if (existingName == normalizedNewName)
+                newNameExists = true;
+        }
+
+        directoryTrack =
+            static_cast<quint8>(directoryData.at(0));
+
+        directorySector =
+            static_cast<quint8>(directoryData.at(1));
+    }
+
+    if (oldEntryPosition < 0)
+    {
+        setDosStatus(62, QByteArrayLiteral("FILE NOT FOUND"));
+        return false;
+    }
+
+    if (newNameExists)
+    {
+        setDosStatus(63, QByteArrayLiteral("FILE EXISTS"));
+        return false;
+    }
+
+    if (oldEntryPosition + 18 >= m_imageData.size())
+    {
+        setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"));
+        return false;
+    }
+
+    QByteArray storedName(16, static_cast<char>(0xA0));
+
+    for (int index = 0; index < normalizedNewName.size(); ++index)
+        storedName[index] = normalizedNewName.at(index);
+
+    m_imageData.replace(oldEntryPosition + 3, 16, storedName);
+    m_imageModified = true;
+
+    setDosStatus(0, QByteArrayLiteral("OK"));
+
+    return true;
+}

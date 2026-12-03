@@ -82,6 +82,7 @@ public:
     bool writeSector(quint8 track, quint8 sector, const QByteArray& data);
     bool savePrgFile(const QByteArray& fileName, const QByteArray& data);
     bool scratchFiles(const QList<QByteArray>& fileNamePatterns);
+    bool renameFile(const QByteArray& newFileName, const QByteArray& oldFileName);
 
     bool createDirectoryProgram(QByteArray& program);
     bool openFile(const QByteArray& fileName, FileOpenResult& result);

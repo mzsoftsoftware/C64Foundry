@@ -1108,14 +1108,14 @@ void IECFoundryDrive::processDosCommand(
         const QByteArray commandName =
             normalizedCommand.left(separatorPosition);
 
+        const QByteArray arguments =
+            normalizedCommand.mid(separatorPosition + 1);
+
         if (commandName == QByteArrayLiteral("S") ||
             commandName == QByteArrayLiteral("S0") ||
             commandName == QByteArrayLiteral("SCRATCH") ||
             commandName == QByteArrayLiteral("SCRATCH0"))
         {
-            const QByteArray arguments =
-                normalizedCommand.mid(separatorPosition + 1);
-
             QList<QByteArray> fileNamePatterns =
                 arguments.split(',');
 
@@ -1123,6 +1123,33 @@ void IECFoundryDrive::processDosCommand(
                 pattern = pattern.trimmed();
 
             ptrDisk->scratchFiles(fileNamePatterns);
+            return;
+        }
+
+        if (commandName == QByteArrayLiteral("R") ||
+            commandName == QByteArrayLiteral("R0") ||
+            commandName == QByteArrayLiteral("RENAME") ||
+            commandName == QByteArrayLiteral("RENAME0"))
+        {
+            const int equalsPosition = arguments.indexOf('=');
+
+            if (equalsPosition <= 0 ||
+                equalsPosition >= arguments.size() - 1 ||
+                arguments.indexOf('=', equalsPosition + 1) >= 0)
+            {
+                ptrDisk->setDosStatus(
+                    30,
+                    QByteArrayLiteral("SYNTAX ERROR"));
+                return;
+            }
+
+            const QByteArray newFileName =
+                arguments.left(equalsPosition).trimmed();
+
+            const QByteArray oldFileName =
+                arguments.mid(equalsPosition + 1).trimmed();
+
+            ptrDisk->renameFile(newFileName, oldFileName);
             return;
         }
     }
