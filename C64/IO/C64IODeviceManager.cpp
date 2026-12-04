@@ -86,14 +86,22 @@ bool C64IODeviceManager::unregisterDevice(C64IODevice* ptrDevice)
 }
 
 
-bool C64IODeviceManager::isRegistered(const C64IODevice* ptrDevice) const
+bool C64IODeviceManager::isRegistered(C64IODevice* ptrDevice) const
 {
     if (ptrDevice == nullptr)
         return false;
 
-    return m_registeredDevices.contains(const_cast<C64IODevice*>(ptrDevice));
+    return m_registeredDevices.contains(ptrDevice);
 }
 
+
+bool C64IODeviceManager::hasDevice(const quint16 address) const
+{
+    if (address < FirstAddress || address > LastAddress)
+        return false;
+
+    return m_devices[addressIndex(address)] != nullptr;
+}
 
 quint8 C64IODeviceManager::read(const quint16 address)
 {
@@ -120,6 +128,16 @@ void C64IODeviceManager::write(const quint16 address, const quint8 value)
         return;
 
     ptrDevice->write(address, value);
+}
+
+
+void C64IODeviceManager::initialize()
+{
+    for (C64IODevice* ptrDevice : m_registeredDevices)
+    {
+        if (ptrDevice != nullptr)
+            ptrDevice->initialize();
+    }
 }
 
 

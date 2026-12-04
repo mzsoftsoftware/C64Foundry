@@ -5,6 +5,7 @@
 #include "C64/Memory/C64Memory.h"
 #include "C64/VIC-II/VIC-II.h"
 #include "C64/CIA/MOS6526.h"
+#include "C64/IO/C64IODeviceManager.h"
 
 
 C64Bus::C64Bus()
@@ -149,7 +150,11 @@ quint8 C64Bus::read(const quint16 address)
                     //
                     // IO1 / Expansion: $DE00-$DEFF
                     //
-                    if (!m_io1ReadReported)
+                    if (m_ptrIODeviceManager != nullptr && m_ptrIODeviceManager->hasDevice(address))
+                    {
+                        value = m_ptrIODeviceManager->read(address);
+                    }
+                    else if (!m_io1ReadReported)
                     {
                         qDebug().nospace()
                         << "C64Bus: read access to unimplemented IO1 / Expansion at $"
@@ -164,7 +169,11 @@ quint8 C64Bus::read(const quint16 address)
                     //
                     // IO2 / Expansion: $DF00-$DFFF
                     //
-                    if (!m_io2ReadReported)
+                    if (m_ptrIODeviceManager != nullptr && m_ptrIODeviceManager->hasDevice(address))
+                    {
+                        value = m_ptrIODeviceManager->read(address);
+                    }
+                    else if (!m_io2ReadReported)
                     {
                         qDebug().nospace()
                         << "C64Bus: read access to unimplemented IO2 / Expansion at $"
@@ -284,7 +293,11 @@ void C64Bus::write(const quint16 address, const quint8 value)
             //
             // IO1 / Expansion: $DE00-$DEFF
             //
-            if (!m_io1WriteReported)
+            if (m_ptrIODeviceManager != nullptr && m_ptrIODeviceManager->hasDevice(address))
+            {
+                m_ptrIODeviceManager->write(address, value);
+            }
+            else if (!m_io1WriteReported)
             {
                 qDebug().nospace()
                 << "C64Bus: write access to unimplemented IO1 / Expansion at $"
@@ -299,7 +312,11 @@ void C64Bus::write(const quint16 address, const quint8 value)
             //
             // IO2 / Expansion: $DF00-$DFFF
             //
-            if (!m_io2WriteReported)
+            if (m_ptrIODeviceManager != nullptr && m_ptrIODeviceManager->hasDevice(address))
+            {
+                m_ptrIODeviceManager->write(address, value);
+            }
+            else if (!m_io2WriteReported)
             {
                 qDebug().nospace()
                 << "C64Bus: write access to unimplemented IO2 / Expansion at $"
@@ -394,4 +411,9 @@ quint8 C64Bus::readVIC(const quint16 address)
 quint8 C64Bus::readVICColor(const quint16 address)
 {
     return m_ptrMemory->readColorRAM(address);
+}
+
+void C64Bus::setIODeviceManager(C64IODeviceManager* ptrIODeviceManager)
+{
+    m_ptrIODeviceManager = ptrIODeviceManager;
 }

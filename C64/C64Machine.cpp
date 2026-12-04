@@ -9,11 +9,15 @@
 #include "CPU/MOS6510.h"
 #include "VIC-II/VIC-II.h"
 #include "CIA/MOS6526.h"
+#include "IO/C64IODevice.h"
 
 
 C64Machine::C64Machine()
 {
+    m_ptrIODeviceManager = new C64IODeviceManager();
+
     m_ptrBus = new C64Bus();
+    m_ptrBus->setIODeviceManager(m_ptrIODeviceManager);
 
     m_ptrMemory = new C64Memory();
     m_ptrBus->setMemory(m_ptrMemory);
@@ -53,6 +57,7 @@ C64Machine::~C64Machine()
     delete m_ptrVICII;
     delete m_ptrMemory;
     delete m_ptrBus;
+    delete m_ptrIODeviceManager;
 }
 
 const quint8* C64Machine::acquireVideoFrame()
@@ -136,6 +141,8 @@ void C64Machine::powerOn()
 
     m_ptrCpu->initialize();
 
+    m_ptrIODeviceManager->initialize();
+
     m_cycles = 0;
     m_restorePressed = false;
 
@@ -170,6 +177,8 @@ void C64Machine::softReset()
 
     m_ptrCpu->reset();
 
+    m_ptrIODeviceManager->reset();
+
     m_restorePressed = false;
 }
 void C64Machine::hardReset()
@@ -184,6 +193,8 @@ void C64Machine::hardReset()
     m_ptrCIA2->initialize();
 
     m_ptrCpu->initialize();
+
+    m_ptrIODeviceManager->initialize();
 
     m_restorePressed = false;
 }
@@ -391,4 +402,26 @@ bool C64Machine::cia2SerialDataOutput() const
 bool C64Machine::cia2SerialClockOutput() const
 {
     return m_ptrCIA2Port->serialClockOutput();
+}
+
+C64IODeviceManager::RegistrationResult C64Machine::registerIODevice(C64IODevice* ptrDevice)
+{
+    const C64IODeviceManager::RegistrationResult result = m_ptrIODeviceManager->registerDevice(ptrDevice);
+
+    if (result == C64IODeviceManager::RegistrationResult::Success && m_bPoweredOn)
+        softReset();
+
+    return result;
+}
+
+
+bool C64Machine::unregisterIODevice(C64IODevice* ptrDevice)
+{
+    if (!m_ptrIODeviceManager->unregisterDevice(ptrDevice))
+        return false;
+
+    if (m_bPoweredOn)
+        softReset();
+
+    return true;
 }

@@ -5,6 +5,7 @@
 class C64Memory;
 class VICII;
 class MOS6526;
+class C64IODeviceManager;
 
 
 class C64Bus
@@ -57,6 +58,7 @@ public:
     //void setSID(SID* ptrSid);
     void setCIA1(MOS6526* ptrCIA1);
     void setCIA2(MOS6526* ptrCIA1);
+    void setIODeviceManager(C64IODeviceManager* ptrIODeviceManager);
 
     // Operations
     void clock();
@@ -76,6 +78,7 @@ private:
     VICII* m_ptrVICII = nullptr;
     MOS6526* m_ptrCIA1 = nullptr;
     MOS6526* m_ptrCIA2 = nullptr;
+    C64IODeviceManager* m_ptrIODeviceManager = nullptr;
 
     bool m_aec = true;
     bool m_cpuDrivesDataBus = false;

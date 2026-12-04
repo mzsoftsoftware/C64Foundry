@@ -9,6 +9,7 @@ class UserPortBus;
 class MOS6510;
 class VICII;
 class MOS6526;
+class C64IODevice;
 
 #include "C64/VideoFrameSource.h"
 
@@ -17,6 +18,7 @@ class MOS6526;
 #include "CIA/C64CIA2Port.h"
 #include "Input/C64Keyboard.h"
 #include "IEC/IECBus.h"
+#include "IO/C64IODeviceManager.h"
 
 
 class C64Machine : public VideoFrameSource
@@ -31,6 +33,10 @@ public:
     // Operations
     void setIECBus(IECBus* ptrIECBus);
     void setUserPortBus(UserPortBus* ptrUserPortBus);
+
+    C64IODeviceManager::RegistrationResult registerIODevice(C64IODevice* ptrDevice);
+    bool unregisterIODevice(C64IODevice* ptrDevice);
+
     bool loadROMSet(const C64ROMSet& romSet);
     bool loadProgram(quint16 address, const QByteArray& data);
     void setBasicProgramEnd(quint16 endAddress);
@@ -118,4 +124,6 @@ private:
 
     IECBus*         m_ptrIECBus = nullptr;
     bool            m_bPoweredOn = false;
+
+    C64IODeviceManager* m_ptrIODeviceManager = nullptr;
 };

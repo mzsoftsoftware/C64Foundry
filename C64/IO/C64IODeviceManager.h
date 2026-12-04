@@ -26,11 +26,13 @@ public:
     RegistrationResult registerDevice(C64IODevice* ptrDevice);
     bool unregisterDevice(C64IODevice* ptrDevice);
 
-    bool isRegistered(const C64IODevice* ptrDevice) const;
+    bool isRegistered(C64IODevice* ptrDevice) const;
+    bool hasDevice(quint16 address) const;
 
     quint8 read(quint16 address);
     void write(quint16 address, quint8 value);
 
+    void initialize();
     void reset();
 
 private:
