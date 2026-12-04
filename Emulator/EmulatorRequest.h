@@ -19,8 +19,7 @@ public:
 
     enum class Type
     {
-        RegisterIODevice,
-        UnregisterIODevice,
+        SetIODeviceEnabled,
         LoadROMSet,
         LoadProgram,
         Input,
@@ -57,36 +56,22 @@ private:
 
 class C64IODevice;
 
-
-class EmulatorRequestRegisterIODevice : public EmulatorRequest
+class EmulatorRequestSetIODeviceEnabled : public EmulatorRequest
 {
 public:
-    explicit EmulatorRequestRegisterIODevice(C64IODevice* ptrDevice)
-        : EmulatorRequest(Type::RegisterIODevice)
-        , m_ptrDevice(ptrDevice)
+    EmulatorRequestSetIODeviceEnabled(Emulator::IODevice device, bool enabled)
+        : EmulatorRequest(Type::SetIODeviceEnabled)
+        , m_device(device)
+        , m_enabled(enabled)
     {
     }
 
-    C64IODevice* device() const { return m_ptrDevice; }
+    Emulator::IODevice device() const { return m_device; }
+    bool enabled() const { return m_enabled; }
 
 private:
-    C64IODevice* m_ptrDevice = nullptr;
-};
-
-
-class EmulatorRequestUnregisterIODevice : public EmulatorRequest
-{
-public:
-    explicit EmulatorRequestUnregisterIODevice(C64IODevice* ptrDevice)
-        : EmulatorRequest(Type::UnregisterIODevice)
-        , m_ptrDevice(ptrDevice)
-    {
-    }
-
-    C64IODevice* device() const { return m_ptrDevice; }
-
-private:
-    C64IODevice* m_ptrDevice = nullptr;
+    Emulator::IODevice m_device;
+    bool m_enabled;
 };
 
 class EmulatorRequestLoadROMSet : public EmulatorRequest

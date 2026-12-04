@@ -162,13 +162,7 @@ void EmulatorController::setSpeed(Emulator::Speed speed)
     request(new EmulatorRequestSetSpeed(speed));
 }
 
-void EmulatorController::registerIODevice(C64IODevice* ptrDevice)
+void EmulatorController::setIODeviceEnabled(Emulator::IODevice device, bool enabled)
 {
-    request(new EmulatorRequestRegisterIODevice(ptrDevice));
-}
-
-
-void EmulatorController::unregisterIODevice(C64IODevice* ptrDevice)
-{
-    request(new EmulatorRequestUnregisterIODevice(ptrDevice));
+    request(new EmulatorRequestSetIODeviceEnabled(device, enabled));
 }

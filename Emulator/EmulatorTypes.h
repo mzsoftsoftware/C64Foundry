@@ -23,4 +23,11 @@ enum class Speed
     Warp
 };
 Q_ENUM_NS(Speed)
+
+enum class IODevice
+{
+    FoundryControl,
+    GeoRAM
+};
+Q_ENUM_NS(IODevice)
 }

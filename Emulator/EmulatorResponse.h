@@ -20,7 +20,8 @@ public:
         IODeviceNoAddresses,
         IODeviceInvalidAddress,
         IODeviceDuplicateAddress,
-        IODeviceAddressConflict
+        IODeviceAddressConflict,
+        IODeviceUnavailable
     };
 
     EmulatorResponse(EmulatorRequest::RequestId id, EmulatorRequest::Type type, Result result)

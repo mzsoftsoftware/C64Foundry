@@ -10,6 +10,8 @@
 #include "C64/C64Machine.h"
 #include "C64/C64Timing.h"
 
+#include "C64/IO/FoundryControl.h"
+
 #include "C64/IEC/IECDeviceFactory.h"
 #include "C64/IEC/IECSystem.h"
 #include "C64/IEC/IECRequest.h"
@@ -29,13 +31,14 @@ EmulatorWorker::EmulatorWorker(QObject* parent)
 
     // Runtime-Komponenten in Abhängigkeitsreihenfolge erzeugen.
     m_ptrMachine = new C64Machine();
+    m_ptrFoundryControl = new FoundryControl();
+
     m_ptrIECDeviceFactory = new IECDeviceFactory();
     m_ptrIECSystem = new IECSystem(m_ptrMachine, m_ptrIECDeviceFactory);
     m_ptrScheduler = new EmulationScheduler(m_ptrMachine, m_ptrIECSystem);
 
     qDebug() << "EmulatorWorker: created";
 }
-
 
 EmulatorWorker::~EmulatorWorker()
 {
@@ -51,12 +54,20 @@ EmulatorWorker::~EmulatorWorker()
     delete m_ptrIECDeviceFactory;
     m_ptrIECDeviceFactory = nullptr;
 
+    if (m_ptrFoundryControl != nullptr && m_ptrMachine != nullptr)
+    {
+        if (m_ptrMachine->isIODeviceRegistered(m_ptrFoundryControl))
+            m_ptrMachine->unregisterIODevice(m_ptrFoundryControl);
+    }
+
     delete m_ptrMachine;
     m_ptrMachine = nullptr;
 
+    delete m_ptrFoundryControl;
+    m_ptrFoundryControl = nullptr;
+
     qDebug() << "EmulatorWorker: destroyed";
 }
-
 
 void EmulatorWorker::run()
 {
@@ -287,50 +298,72 @@ EmulatorResponse::Result EmulatorWorker::processRequest(const EmulatorRequest* p
 {
     switch (ptrRequest->type())
     {
-    case EmulatorRequest::Type::RegisterIODevice:
+    case EmulatorRequest::Type::SetIODeviceEnabled:
     {
-        const EmulatorRequestRegisterIODevice* ptrIODeviceRequest =
-            static_cast<const EmulatorRequestRegisterIODevice*>(ptrRequest);
+        const EmulatorRequestSetIODeviceEnabled* ptrIODeviceRequest =
+            static_cast<const EmulatorRequestSetIODeviceEnabled*>(ptrRequest);
 
-        const C64IODeviceManager::RegistrationResult result =
-            m_ptrMachine->registerIODevice(ptrIODeviceRequest->device());
+        C64IODevice* ptrDevice = nullptr;
 
-        switch (result)
+        switch (ptrIODeviceRequest->device())
         {
-        case C64IODeviceManager::RegistrationResult::Success:
-            return EmulatorResponse::Result::Success;
+        case Emulator::IODevice::FoundryControl:
+            ptrDevice = m_ptrFoundryControl;
+            break;
 
-        case C64IODeviceManager::RegistrationResult::NullDevice:
-            return EmulatorResponse::Result::IODeviceNullDevice;
+        case Emulator::IODevice::GeoRAM:
+            // GeoRAM wird in einem späteren Arbeitspaket implementiert.
+            return EmulatorResponse::Result::IODeviceUnavailable;
 
-        case C64IODeviceManager::RegistrationResult::AlreadyRegistered:
-            return EmulatorResponse::Result::IODeviceAlreadyRegistered;
-
-        case C64IODeviceManager::RegistrationResult::NoAddresses:
-            return EmulatorResponse::Result::IODeviceNoAddresses;
-
-        case C64IODeviceManager::RegistrationResult::InvalidAddress:
-            return EmulatorResponse::Result::IODeviceInvalidAddress;
-
-        case C64IODeviceManager::RegistrationResult::DuplicateAddress:
-            return EmulatorResponse::Result::IODeviceDuplicateAddress;
-
-        case C64IODeviceManager::RegistrationResult::AddressConflict:
-            return EmulatorResponse::Result::IODeviceAddressConflict;
+        default:
+            return EmulatorResponse::Result::InvalidParameter;
         }
 
-        return EmulatorResponse::Result::Failed;
-    }
-    case EmulatorRequest::Type::UnregisterIODevice:
-    {
-        const EmulatorRequestUnregisterIODevice* ptrIODeviceRequest =
-            static_cast<const EmulatorRequestUnregisterIODevice*>(ptrRequest);
+        if (ptrDevice == nullptr)
+            return EmulatorResponse::Result::IODeviceUnavailable;
 
-        if (ptrIODeviceRequest->device() == nullptr)
-            return EmulatorResponse::Result::IODeviceNullDevice;
+        const bool bRegistered = m_ptrMachine->isIODeviceRegistered(ptrDevice);
 
-        if (!m_ptrMachine->unregisterIODevice(ptrIODeviceRequest->device()))
-            return EmulatorResponse::Result::IODeviceNotRegistered;
+        if (ptrIODeviceRequest->enabled())
+        {
+            if (bRegistered)
+                return EmulatorResponse::Result::Success;
+
+            const C64IODeviceManager::RegistrationResult result =
+                m_ptrMachine->registerIODevice(ptrDevice);
+
+            switch (result)
+            {
+            case C64IODeviceManager::RegistrationResult::Success:
+                return EmulatorResponse::Result::Success;
+
+            case C64IODeviceManager::RegistrationResult::NullDevice:
+                return EmulatorResponse::Result::IODeviceNullDevice;
+
+            case C64IODeviceManager::RegistrationResult::AlreadyRegistered:
+                return EmulatorResponse::Result::IODeviceAlreadyRegistered;
+
+            case C64IODeviceManager::RegistrationResult::NoAddresses:
+                return EmulatorResponse::Result::IODeviceNoAddresses;
+
+            case C64IODeviceManager::RegistrationResult::InvalidAddress:
+                return EmulatorResponse::Result::IODeviceInvalidAddress;
+
+            case C64IODeviceManager::RegistrationResult::DuplicateAddress:
+                return EmulatorResponse::Result::IODeviceDuplicateAddress;
+
+            case C64IODeviceManager::RegistrationResult::AddressConflict:
+                return EmulatorResponse::Result::IODeviceAddressConflict;
+            }
+
+            return EmulatorResponse::Result::Failed;
+        }
+
+        if (!bRegistered)
+            return EmulatorResponse::Result::Success;
+
+        if (!m_ptrMachine->unregisterIODevice(ptrDevice))
+            return EmulatorResponse::Result::Failed;
 
         return EmulatorResponse::Result::Success;
     }

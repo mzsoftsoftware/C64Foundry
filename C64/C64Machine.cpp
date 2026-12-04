@@ -425,3 +425,8 @@ bool C64Machine::unregisterIODevice(C64IODevice* ptrDevice)
 
     return true;
 }
+
+bool C64Machine::isIODeviceRegistered(C64IODevice* ptrDevice) const
+{
+    return m_ptrIODeviceManager->isRegistered(ptrDevice);
+}

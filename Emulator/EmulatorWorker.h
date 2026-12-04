@@ -18,6 +18,7 @@ class C64Machine;
 class IECSystem;
 class IECDeviceFactory;
 class EmulationScheduler;
+class FoundryControl;
 
 class IECRequest;
 class IECSystemEvent;
@@ -81,6 +82,7 @@ private:
 private:
     // Runtime components
     C64Machine* m_ptrMachine = nullptr;
+    FoundryControl* m_ptrFoundryControl = nullptr;
     IECDeviceFactory* m_ptrIECDeviceFactory = nullptr;
     IECSystem* m_ptrIECSystem = nullptr;
     EmulationScheduler* m_ptrScheduler = nullptr;
