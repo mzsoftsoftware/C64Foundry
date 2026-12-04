@@ -10,6 +10,7 @@
 #include "C64/C64Machine.h"
 #include "C64/C64Timing.h"
 
+#include "C64/IO/C64IODevice.h"
 #include "C64/IO/FoundryControl.h"
 
 #include "C64/IEC/IECDeviceFactory.h"
@@ -105,6 +106,7 @@ void EmulatorWorker::run()
         m_totalCycles += cyclesPerBatch;
         m_measuredCycles += cyclesPerBatch;
 
+        forwardIODeviceEvents();
         forwardIECEvents();
 
         synchronizeSpeed();
@@ -639,4 +641,49 @@ void EmulatorWorker::forwardIECEvents()
 
     if (!deviceEvents.isEmpty())
         emit iecDeviceEventsChanged(deviceEvents);
+}
+
+void EmulatorWorker::forwardIODeviceEvents()
+{
+    const QList<C64IODeviceActivityEvent> activityEvents =
+        m_ptrMachine->takeIODeviceActivityEvents();
+
+    if (activityEvents.isEmpty())
+        return;
+
+    EmulatorIODeviceEventList events;
+
+    for (const C64IODeviceActivityEvent& activityEvent : activityEvents)
+    {
+        if (activityEvent.ptrDevice == nullptr)
+            continue;
+
+        EmulatorIODeviceEvent event;
+
+        if (activityEvent.ptrDevice == m_ptrFoundryControl)
+        {
+            event.device = Emulator::IODevice::FoundryControl;
+        }
+        else
+        {
+            continue;
+        }
+
+        event.readActivity =
+            (activityEvent.activityFlags &
+             static_cast<quint8>(C64IODevice::Activity::Read)) != 0;
+
+        event.writeActivity =
+            (activityEvent.activityFlags &
+             static_cast<quint8>(C64IODevice::Activity::Write)) != 0;
+
+        event.pageSetActivity =
+            (activityEvent.activityFlags &
+             static_cast<quint8>(C64IODevice::Activity::PageSet)) != 0;
+
+        events.append(event);
+    }
+
+    if (!events.isEmpty())
+        emit ioDeviceEventsChanged(events);
 }

@@ -6,6 +6,13 @@
 class C64IODevice;
 
 
+struct C64IODeviceActivityEvent
+{
+    C64IODevice* ptrDevice = nullptr;
+    quint8 activityFlags = 0;
+};
+
+
 class C64IODeviceManager
 {
 public:
@@ -31,6 +38,8 @@ public:
 
     quint8 read(quint16 address);
     void write(quint16 address, quint8 value);
+
+    QList<C64IODeviceActivityEvent> takeActivityEvents();
 
     void initialize();
     void reset();

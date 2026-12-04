@@ -17,6 +17,8 @@ EmulatorController::EmulatorController(QObject* parent)
     qRegisterMetaType<QSharedPointer<EmulatorResponse>>("EmulatorResponsePtr");
     qRegisterMetaType<QSharedPointer<IECResponse>>("IECResponsePtr");
 
+    qRegisterMetaType<EmulatorIODeviceEventList>("EmulatorIODeviceEventList");
+
     qRegisterMetaType<IECSystemEventList>("IECSystemEventList");
     qRegisterMetaType<IECDeviceEventList>("IECDeviceEventList");
 
@@ -45,6 +47,11 @@ EmulatorController::EmulatorController(QObject* parent)
 
     connect(m_ptrWorker, &EmulatorWorker::statisticsChanged,
             this, &EmulatorController::statisticsChanged,
+            Qt::QueuedConnection);
+
+    // IO events
+    connect(m_ptrWorker, &EmulatorWorker::ioDeviceEventsChanged,
+            this, &EmulatorController::ioDeviceEventsChanged,
             Qt::QueuedConnection);
 
     // IEC events

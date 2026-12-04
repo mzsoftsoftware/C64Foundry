@@ -80,11 +80,12 @@ bool C64IODeviceManager::unregisterDevice(C64IODevice* ptrDevice)
             m_devices[index] = nullptr;
     }
 
+    ptrDevice->takeActivityFlags();
+
     m_registeredDevices.removeAt(deviceIndex);
 
     return true;
 }
-
 
 bool C64IODeviceManager::isRegistered(C64IODevice* ptrDevice) const
 {
@@ -113,9 +114,12 @@ quint8 C64IODeviceManager::read(const quint16 address)
     if (ptrDevice == nullptr)
         return 0xFF;
 
-    return ptrDevice->read(address);
-}
+    const quint8 value = ptrDevice->read(address);
 
+    ptrDevice->recordActivity(C64IODevice::Activity::Read);
+
+    return value;
+}
 
 void C64IODeviceManager::write(const quint16 address, const quint8 value)
 {
@@ -128,8 +132,9 @@ void C64IODeviceManager::write(const quint16 address, const quint8 value)
         return;
 
     ptrDevice->write(address, value);
-}
 
+    ptrDevice->recordActivity(C64IODevice::Activity::Write);
+}
 
 void C64IODeviceManager::initialize()
 {
@@ -148,4 +153,28 @@ void C64IODeviceManager::reset()
         if (ptrDevice != nullptr)
             ptrDevice->reset();
     }
+}
+
+QList<C64IODeviceActivityEvent> C64IODeviceManager::takeActivityEvents()
+{
+    QList<C64IODeviceActivityEvent> events;
+
+    for (C64IODevice* ptrDevice : m_registeredDevices)
+    {
+        if (ptrDevice == nullptr)
+            continue;
+
+        const quint8 activityFlags = ptrDevice->takeActivityFlags();
+
+        if (activityFlags == 0)
+            continue;
+
+        C64IODeviceActivityEvent event;
+        event.ptrDevice = ptrDevice;
+        event.activityFlags = activityFlags;
+
+        events.append(event);
+    }
+
+    return events;
 }

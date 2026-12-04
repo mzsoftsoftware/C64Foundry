@@ -37,6 +37,7 @@ public:
     C64IODeviceManager::RegistrationResult registerIODevice(C64IODevice* ptrDevice);
     bool unregisterIODevice(C64IODevice* ptrDevice);
     bool isIODeviceRegistered(C64IODevice* ptrDevice) const;
+    QList<C64IODeviceActivityEvent> takeIODeviceActivityEvents();
 
     bool loadROMSet(const C64ROMSet& romSet);
     bool loadProgram(quint16 address, const QByteArray& data);

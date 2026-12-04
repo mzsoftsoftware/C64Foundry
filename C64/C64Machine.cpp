@@ -430,3 +430,8 @@ bool C64Machine::isIODeviceRegistered(C64IODevice* ptrDevice) const
 {
     return m_ptrIODeviceManager->isRegistered(ptrDevice);
 }
+
+QList<C64IODeviceActivityEvent> C64Machine::takeIODeviceActivityEvents()
+{
+    return m_ptrIODeviceManager->takeActivityEvents();
+}

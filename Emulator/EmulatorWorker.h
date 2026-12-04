@@ -11,6 +11,7 @@
 #include "EmulatorTypes.h"
 #include "EmulatorRequest.h"
 #include "EmulatorResponse.h"
+#include "EmulatorIODeviceEvent.h"
 #include "C64/IEC/IECResponse.h"
 #include "C64/VideoFrameSource.h"
 
@@ -49,6 +50,9 @@ signals:
     void statisticsChanged(quint64 cycles, quint64 currentCyclesPerSecond, quint64 averageCyclesPerSecond);
     void videoFrameSourceReady(VideoFrameSource* ptrSource);
 
+    // IO events
+    void ioDeviceEventsChanged(EmulatorIODeviceEventList events);
+
     // IEC events
     void iecSystemEventsChanged(QList<QSharedPointer<IECSystemEvent>> events);
     void iecDeviceEventsChanged(QList<QSharedPointer<IECDeviceEvent>> events);
@@ -77,6 +81,7 @@ private:
     quint64 targetCyclesPerSecond() const;
     void synchronizeSpeed();
 
+    void forwardIODeviceEvents();
     void forwardIECEvents();
 
 private:

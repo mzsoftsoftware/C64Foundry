@@ -7,6 +7,7 @@
 #include "EmulatorTypes.h"
 #include "EmulatorRequest.h"
 #include "EmulatorResponse.h"
+#include "EmulatorIODeviceEvent.h"
 
 #include "C64/C64ROMSet.h"
 #include "Input/InputEvent.h"
@@ -59,6 +60,9 @@ signals:
     void speedChanged(quint8 speed);
     void statisticsChanged(quint64 cycles, quint64 currentCyclesPerSecond, quint64 averageCyclesPerSecond);
     void videoFrameSourceReady(VideoFrameSource* ptrSource);
+
+    // IO events
+    void ioDeviceEventsChanged(EmulatorIODeviceEventList events);
 
     // IEC events
     void iecSystemEventsChanged(IECSystemEventList events);
