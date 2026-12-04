@@ -13,7 +13,14 @@ public:
         Failed,
         InvalidState,
         InvalidParameter,
-        Cancelled
+        Cancelled,
+        IODeviceNullDevice,
+        IODeviceAlreadyRegistered,
+        IODeviceNotRegistered,
+        IODeviceNoAddresses,
+        IODeviceInvalidAddress,
+        IODeviceDuplicateAddress,
+        IODeviceAddressConflict
     };
 
     EmulatorResponse(EmulatorRequest::RequestId id, EmulatorRequest::Type type, Result result)

@@ -18,6 +18,7 @@
 
 class EmulatorThread;
 class EmulatorWorker;
+class C64IODevice;
 
 
 class EmulatorController : public QObject
@@ -36,6 +37,8 @@ public slots:
     IECRequest::RequestId request(IECRequest* ptrRequest);
 
     // Emulator operations
+    void registerIODevice(C64IODevice* ptrDevice);
+    void unregisterIODevice(C64IODevice* ptrDevice);
     void loadROMSet(const C64ROMSet& romSet);
     void loadProgram(quint16 address, const QByteArray& data);
     void input(const InputEvent& event);

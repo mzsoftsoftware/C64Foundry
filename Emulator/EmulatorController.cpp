@@ -6,6 +6,7 @@
 
 #include "Emulator/EmulatorThread.h"
 #include "Emulator/EmulatorWorker.h"
+#include "C64/IO/C64IODevice.h"
 
 
 EmulatorController::EmulatorController(QObject* parent)
@@ -159,4 +160,15 @@ void EmulatorController::hardReset()
 void EmulatorController::setSpeed(Emulator::Speed speed)
 {
     request(new EmulatorRequestSetSpeed(speed));
+}
+
+void EmulatorController::registerIODevice(C64IODevice* ptrDevice)
+{
+    request(new EmulatorRequestRegisterIODevice(ptrDevice));
+}
+
+
+void EmulatorController::unregisterIODevice(C64IODevice* ptrDevice)
+{
+    request(new EmulatorRequestUnregisterIODevice(ptrDevice));
 }

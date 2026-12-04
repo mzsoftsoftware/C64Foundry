@@ -287,6 +287,53 @@ EmulatorResponse::Result EmulatorWorker::processRequest(const EmulatorRequest* p
 {
     switch (ptrRequest->type())
     {
+    case EmulatorRequest::Type::RegisterIODevice:
+    {
+        const EmulatorRequestRegisterIODevice* ptrIODeviceRequest =
+            static_cast<const EmulatorRequestRegisterIODevice*>(ptrRequest);
+
+        const C64IODeviceManager::RegistrationResult result =
+            m_ptrMachine->registerIODevice(ptrIODeviceRequest->device());
+
+        switch (result)
+        {
+        case C64IODeviceManager::RegistrationResult::Success:
+            return EmulatorResponse::Result::Success;
+
+        case C64IODeviceManager::RegistrationResult::NullDevice:
+            return EmulatorResponse::Result::IODeviceNullDevice;
+
+        case C64IODeviceManager::RegistrationResult::AlreadyRegistered:
+            return EmulatorResponse::Result::IODeviceAlreadyRegistered;
+
+        case C64IODeviceManager::RegistrationResult::NoAddresses:
+            return EmulatorResponse::Result::IODeviceNoAddresses;
+
+        case C64IODeviceManager::RegistrationResult::InvalidAddress:
+            return EmulatorResponse::Result::IODeviceInvalidAddress;
+
+        case C64IODeviceManager::RegistrationResult::DuplicateAddress:
+            return EmulatorResponse::Result::IODeviceDuplicateAddress;
+
+        case C64IODeviceManager::RegistrationResult::AddressConflict:
+            return EmulatorResponse::Result::IODeviceAddressConflict;
+        }
+
+        return EmulatorResponse::Result::Failed;
+    }
+    case EmulatorRequest::Type::UnregisterIODevice:
+    {
+        const EmulatorRequestUnregisterIODevice* ptrIODeviceRequest =
+            static_cast<const EmulatorRequestUnregisterIODevice*>(ptrRequest);
+
+        if (ptrIODeviceRequest->device() == nullptr)
+            return EmulatorResponse::Result::IODeviceNullDevice;
+
+        if (!m_ptrMachine->unregisterIODevice(ptrIODeviceRequest->device()))
+            return EmulatorResponse::Result::IODeviceNotRegistered;
+
+        return EmulatorResponse::Result::Success;
+    }
     case EmulatorRequest::Type::LoadROMSet:
     {
         if (m_state != Emulator::State::PoweredOff)
