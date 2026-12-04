@@ -1,0 +1,98 @@
+#include "FoundryControl.h"
+
+
+FoundryControl::FoundryControl()
+{
+    for (quint16 address = FirstAddress; address <= LastAddress; ++address)
+        m_ioAddresses.append(address);
+}
+
+
+const QList<quint16>& FoundryControl::ioAddresses() const
+{
+    return m_ioAddresses;
+}
+
+
+quint8 FoundryControl::read(const quint16 address)
+{
+    switch (address)
+    {
+    case RegisterSpeed:
+        return m_speedRegister;
+
+    case RegisterCommand:
+        return m_commandRegister;
+
+    case RegisterStatus:
+        return m_statusRegister;
+
+    default:
+        break;
+    }
+
+    if (address >= RegisterParameter0 && address <= RegisterParameter4)
+        return m_parameters[address - RegisterParameter0];
+
+    if (address >= RegisterResult0 && address <= RegisterResult7)
+        return m_results[address - RegisterResult0];
+
+    return 0xFF;
+}
+
+
+void FoundryControl::write(const quint16 address, const quint8 value)
+{
+    switch (address)
+    {
+    case RegisterSpeed:
+        if (value >= SpeedHalf && value <= SpeedWarp)
+            m_speedRegister = value;
+        return;
+
+    case RegisterCommand:
+        m_commandRegister = value;
+        return;
+
+    case RegisterStatus:
+        return;
+
+    default:
+        break;
+    }
+
+    if (address >= RegisterParameter0 && address <= RegisterParameter4)
+    {
+        m_parameters[address - RegisterParameter0] = value;
+        return;
+    }
+
+    if (address >= RegisterResult0 && address <= RegisterResult7)
+        return;
+}
+
+
+void FoundryControl::initialize()
+{
+    m_speedRegister = SpeedNormal;
+    resetCommandState();
+}
+
+
+void FoundryControl::reset()
+{
+    resetCommandState();
+}
+
+
+void FoundryControl::resetCommandState()
+{
+    m_commandRegister = 0;
+    m_statusRegister = StatusReady;
+
+    for (quint8 index = 0; index < ParameterCount; ++index)
+        m_parameters[index] = 0;
+
+    for (quint8 index = 0; index < ResultCount; ++index)
+        m_results[index] = 0;
+}
