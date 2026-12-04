@@ -43,6 +43,9 @@ add_library(C64FoundryCore STATIC
 
     C64/Bus/C64Bus.h C64/Bus/C64Bus.cpp
 
+    C64/IO/C64IODevice.h
+    C64/IO/C64IODeviceManager.h C64/IO/C64IODeviceManager.cpp
+
     C64/UserPort/UserPortBus.h C64/UserPort/UserPortBus.cpp
 
     C64/Memory/C64Memory.h C64/Memory/C64Memory.cpp
