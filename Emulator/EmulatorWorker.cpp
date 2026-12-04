@@ -329,6 +329,9 @@ EmulatorResponse::Result EmulatorWorker::processRequest(const EmulatorRequest* p
             if (bRegistered)
                 return EmulatorResponse::Result::Success;
 
+            if (ptrDevice == m_ptrFoundryControl)
+                m_ptrFoundryControl->setSpeedRegister(m_speed);
+
             const C64IODeviceManager::RegistrationResult result =
                 m_ptrMachine->registerIODevice(ptrDevice);
 
@@ -528,22 +531,15 @@ EmulatorResponse::Result EmulatorWorker::processRequest(const EmulatorRequest* p
         const EmulatorRequestSetSpeed* ptrSpeedRequest =
             static_cast<const EmulatorRequestSetSpeed*>(ptrRequest);
 
-        switch (ptrSpeedRequest->speed())
-        {
-        case Emulator::Speed::Half:
-        case Emulator::Speed::Normal:
-        case Emulator::Speed::Double:
-        case Emulator::Speed::Five:
-        case Emulator::Speed::Warp:
-            break;
+        const quint8 speed = ptrSpeedRequest->speed();
 
-        default:
+        if (speed < 0x01 || speed > 0x0F)
             return EmulatorResponse::Result::InvalidParameter;
-        }
 
-        if (m_speed != ptrSpeedRequest->speed())
+        if (m_speed != speed)
         {
-            m_speed = ptrSpeedRequest->speed();
+            m_speed = speed;
+            m_ptrFoundryControl->setSpeedRegister(speed);
 
             if (m_state == Emulator::State::Running)
                 bRestartTiming = true;
@@ -577,30 +573,40 @@ quint64 EmulatorWorker::targetCyclesPerSecond() const
 {
     const quint64 c64CyclesPerSecond = m_ptrMachine->timing().cyclesPerSecond;
 
-    switch (m_speed)
-    {
-    case Emulator::Speed::Half:
+    if (m_speed == 0x01)
         return c64CyclesPerSecond / 2;
 
-    case Emulator::Speed::Normal:
+    if (m_speed == 0x02)
         return c64CyclesPerSecond;
 
-    case Emulator::Speed::Double:
-        return c64CyclesPerSecond * 2;
+    if (m_speed >= 0x03 && m_speed <= 0x0E)
+        return c64CyclesPerSecond * (m_speed - 1);
 
-    case Emulator::Speed::Five:
-        return c64CyclesPerSecond * 5;
-
-    case Emulator::Speed::Warp:
+    if (m_speed == 0x0F)
         return 0;
-    }
 
     return c64CyclesPerSecond;
 }
 
-
 void EmulatorWorker::synchronizeSpeed()
 {
+    if (m_ptrMachine->isIODeviceRegistered(m_ptrFoundryControl))
+    {
+        const quint8 registerSpeed = m_ptrFoundryControl->speedRegister();
+
+        if (registerSpeed != m_speed)
+        {
+            m_speed = registerSpeed;
+
+            m_speedStartCycles = m_totalCycles;
+            m_speedTimer.restart();
+
+            m_measuredCycles = 0;
+
+            emit speedChanged(m_speed);
+        }
+    }
+
     const quint64 targetCycles = targetCyclesPerSecond();
 
     if (targetCycles == 0)
@@ -619,7 +625,6 @@ void EmulatorWorker::synchronizeSpeed()
     if (waitMicroseconds > 0)
         QThread::usleep(static_cast<unsigned long>(waitMicroseconds));
 }
-
 
 void EmulatorWorker::forwardIECEvents()
 {

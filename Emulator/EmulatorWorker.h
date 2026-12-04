@@ -45,7 +45,7 @@ signals:
 
     // Emulator state
     void stateChanged(Emulator::State state);
-    void speedChanged(Emulator::Speed speed);
+    void speedChanged(quint8 speed);
     void statisticsChanged(quint64 cycles, quint64 currentCyclesPerSecond, quint64 averageCyclesPerSecond);
     void videoFrameSourceReady(VideoFrameSource* ptrSource);
 
@@ -96,7 +96,7 @@ private:
 
     // Current state
     Emulator::State m_state = Emulator::State::PoweredOff;
-    Emulator::Speed m_speed = Emulator::Speed::Normal;
+    quint8 m_speed = 0x02;
 
     QElapsedTimer m_speedTimer;
     quint64 m_speedStartCycles = 0;

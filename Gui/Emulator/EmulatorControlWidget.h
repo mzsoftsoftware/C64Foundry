@@ -30,6 +30,7 @@ private slots:
     void on_toolButton_SoftReset_clicked();
     void on_toolButton_HardReset_clicked();
     void on_comboBox_Speed_currentIndexChanged(int index);
+    void onSpeedChanged(quint8 speed);
 
     void setState(Emulator::State state);
     void onStatisticsChanged(quint64 cycles, quint64 currentCyclesPerSecond, quint64 averageCyclesPerSecond);

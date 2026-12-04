@@ -47,7 +47,7 @@ public slots:
     void pause(bool bPaused);
     void softReset();
     void hardReset();
-    void setSpeed(Emulator::Speed speed);
+    void setSpeed(quint8 speed);
 
 signals:
     // Request responses
@@ -56,7 +56,7 @@ signals:
 
     // Emulator state
     void stateChanged(Emulator::State state);
-    void speedChanged(Emulator::Speed speed);
+    void speedChanged(quint8 speed);
     void statisticsChanged(quint64 cycles, quint64 currentCyclesPerSecond, quint64 averageCyclesPerSecond);
     void videoFrameSourceReady(VideoFrameSource* ptrSource);
 

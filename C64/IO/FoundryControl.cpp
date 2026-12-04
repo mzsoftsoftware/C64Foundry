@@ -74,7 +74,6 @@ void FoundryControl::write(const quint16 address, const quint8 value)
 
 void FoundryControl::initialize()
 {
-    m_speedRegister = SpeedNormal;
     resetCommandState();
 }
 
@@ -95,4 +94,16 @@ void FoundryControl::resetCommandState()
 
     for (quint8 index = 0; index < ResultCount; ++index)
         m_results[index] = 0;
+}
+
+quint8 FoundryControl::speedRegister() const
+{
+    return m_speedRegister;
+}
+
+
+void FoundryControl::setSpeedRegister(quint8 speed)
+{
+    if (speed >= SpeedHalf && speed <= SpeedWarp)
+        m_speedRegister = speed;
 }

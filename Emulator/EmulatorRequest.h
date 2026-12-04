@@ -184,16 +184,16 @@ public:
 class EmulatorRequestSetSpeed : public EmulatorRequest
 {
 public:
-    explicit EmulatorRequestSetSpeed(Emulator::Speed speed)
+    explicit EmulatorRequestSetSpeed(quint8 speed)
         : EmulatorRequest(Type::SetSpeed)
         , m_speed(speed)
     {
     }
 
-    Emulator::Speed speed() const { return m_speed; }
+    quint8 speed() const { return m_speed; }
 
 private:
-    Emulator::Speed m_speed;
+    quint8 m_speed;
 };
 
 

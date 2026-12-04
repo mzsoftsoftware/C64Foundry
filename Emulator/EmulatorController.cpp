@@ -157,7 +157,7 @@ void EmulatorController::hardReset()
 }
 
 
-void EmulatorController::setSpeed(Emulator::Speed speed)
+void EmulatorController::setSpeed(quint8 speed)
 {
     request(new EmulatorRequestSetSpeed(speed));
 }

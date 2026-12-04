@@ -48,6 +48,9 @@ public:
     void initialize() override;
     void reset() override;
 
+    quint8 speedRegister() const;
+    void setSpeedRegister(quint8 speed);
+
 private:
     void resetCommandState();
 

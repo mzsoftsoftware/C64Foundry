@@ -32,9 +32,9 @@ void EmulatorControlWidget::setController(EmulatorController* ptrController)
     m_ptrController = ptrController;
 
     connect(m_ptrController, &EmulatorController::stateChanged, this, &EmulatorControlWidget::setState);
+    connect(m_ptrController, &EmulatorController::speedChanged, this, &EmulatorControlWidget::onSpeedChanged);
     connect(m_ptrController, &EmulatorController::statisticsChanged, this, &EmulatorControlWidget::onStatisticsChanged);
-    connect(m_ptrController, &EmulatorController::requestDone,
-            this, &EmulatorControlWidget::onProgramLoaded);
+    connect(m_ptrController, &EmulatorController::requestDone, this, &EmulatorControlWidget::onProgramLoaded);
 }
 
 void EmulatorControlWidget::setState(Emulator::State state)
@@ -109,13 +109,98 @@ void EmulatorControlWidget::on_toolButton_HardReset_clicked()
 
 void EmulatorControlWidget::on_comboBox_Speed_currentIndexChanged(int index)
 {
-    if(!m_ptrController)
+    if (!m_ptrController || index < 0)
         return;
 
-    const QVariant data = ui->comboBox_Speed->itemData(index);
-    const Emulator::Speed speed = data.value<Emulator::Speed>();
+    const Emulator::Speed speed =
+        ui->comboBox_Speed->itemData(index).value<Emulator::Speed>();
 
-    m_ptrController->setSpeed(speed);
+    quint8 registerValue = 0x02;
+
+    switch (speed)
+    {
+    case Emulator::Speed::Half:
+        registerValue = 0x01;
+        break;
+
+    case Emulator::Speed::Normal:
+        registerValue = 0x02;
+        break;
+
+    case Emulator::Speed::Double:
+        registerValue = 0x03;
+        break;
+
+    case Emulator::Speed::Five:
+        registerValue = 0x06;
+        break;
+
+    case Emulator::Speed::Warp:
+        registerValue = 0x0F;
+        break;
+    }
+
+    m_ptrController->setSpeed(registerValue);
+}
+
+void EmulatorControlWidget::onSpeedChanged(quint8 speed)
+{
+    QString text;
+
+    switch (speed)
+    {
+    case 0x01:
+        text = tr("0,5x");
+        break;
+
+    case 0x02:
+        text = tr("1x");
+        break;
+
+    case 0x03:
+        text = tr("2x");
+        break;
+
+    case 0x0F:
+        text = tr("Warp");
+        break;
+
+    default:
+        if (speed >= 0x04 && speed <= 0x0E)
+            text = QStringLiteral("%1x").arg(speed - 1);
+        else
+            text = tr("Unknown");
+        break;
+    }
+
+    ui->label_CurrentSpeed->setText(text);
+
+    int index = -1;
+
+    switch (speed)
+    {
+    case 0x01:
+        index = 0;
+        break;
+
+    case 0x02:
+        index = 1;
+        break;
+
+    case 0x03:
+        index = 2;
+        break;
+
+    case 0x06:
+        index = 3;
+        break;
+
+    case 0x0F:
+        index = 4;
+        break;
+    }
+
+    ui->comboBox_Speed->setCurrentIndex(index);
 }
 
 void EmulatorControlWidget::onStatisticsChanged(const quint64 cycles, quint64 currentCyclesPerSecond, quint64 averageCyclesPerSecond)
