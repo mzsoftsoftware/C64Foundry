@@ -7,6 +7,8 @@
 #include <QList>
 #include <QSharedPointer>
 
+#include "C64/IO/C64IODeviceConfiguration.h"
+
 #include "C64/IEC/IECRequest.h"
 #include "C64/IEC/IECResponse.h"
 #include "C64/IEC/IECSystemEvent.h"
@@ -26,6 +28,7 @@ public:
     // Initialization
     bool initialize();
     bool save();
+    bool setIODeviceConfigurations(const QList<QSharedPointer<C64IODeviceConfiguration>>& configurations);
     bool setIECConfigurations(const QList<QSharedPointer<IECDeviceConfiguration>>& configurations);
     void startIECSynchronization(EmulatorController* ptrController);
 

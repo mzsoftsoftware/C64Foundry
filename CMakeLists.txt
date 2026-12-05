@@ -44,8 +44,12 @@ add_library(C64FoundryCore STATIC
     C64/Bus/C64Bus.h C64/Bus/C64Bus.cpp
 
     C64/IO/C64IODevice.h
+    C64/IO/C64IODeviceConfiguration.h C64/IO/C64IODeviceConfiguration.cpp
+    C64/IO/C64IODeviceConfigurationValidator.h C64/IO/C64IODeviceConfigurationValidator.cpp
     C64/IO/C64IODeviceManager.h C64/IO/C64IODeviceManager.cpp
     C64/IO/FoundryControl.h C64/IO/FoundryControl.cpp
+    C64/IO/FoundryControlConfiguration.h C64/IO/FoundryControlConfiguration.cpp
+    C64/IO/GeoRAMConfiguration.h C64/IO/GeoRAMConfiguration.cpp
 
     C64/UserPort/UserPortBus.h C64/UserPort/UserPortBus.cpp
 
@@ -150,6 +154,7 @@ qt_add_executable(C64Foundry
     Emulator/EmulatorController.h Emulator/EmulatorController.cpp
     Emulator/EmulatorThread.h Emulator/EmulatorThread.cpp
     Emulator/EmulatorWorker.h Emulator/EmulatorWorker.cpp
+    Emulator/EmulatorIODeviceEvent.h
     Emulator/EmulatorIECDeviceEvent.h
 
     Input/InputEvent.h
@@ -162,7 +167,6 @@ qt_add_executable(C64Foundry
     Storage/PRG/C64PRGFile.h Storage/PRG/C64PRGFile.cpp
 
     Resources/C64Foundry.qrc
-    Emulator/EmulatorIODeviceEvent.h
 )
 
 target_include_directories(C64Foundry

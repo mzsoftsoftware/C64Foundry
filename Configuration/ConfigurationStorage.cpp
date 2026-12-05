@@ -4,6 +4,9 @@
 #include <QStringList>
 
 #include "C64Configuration.h"
+#include "C64/IO/FoundryControlConfiguration.h"
+#include "C64/IO/GeoRAMConfiguration.h"
+#include "C64/IO/C64IODeviceConfigurationValidator.h"
 #include "C64/IEC/IECAsciiPrinterConfiguration.h"
 #include "C64/IEC/IECFoundryDriveConfiguration.h"
 #include "C64/IEC/IECFoundryDiskConfiguration.h"
@@ -51,6 +54,26 @@ bool ConfigurationStorage::load(QMap<QString, C64Configuration*>& configurations
 
             return false;
         }
+        settings.endGroup();
+
+        //
+        // I/O devices
+        //
+        settings.beginGroup(QStringLiteral("IO"));
+
+        if (!loadIODeviceConfigurations(settings, ptrConfiguration->ioDevices))
+        {
+            settings.endGroup();
+            settings.endGroup();
+            settings.endGroup();
+
+            delete ptrConfiguration;
+            qDeleteAll(configurations);
+            configurations.clear();
+
+            return false;
+        }
+
         settings.endGroup();
 
         //
@@ -121,6 +144,20 @@ bool ConfigurationStorage::save(const QMap<QString, C64Configuration*>& configur
         //
         settings.beginGroup(QStringLiteral("Keyboard"));
         saveKeyboard(settings, ptrConfiguration->keyboard);
+        settings.endGroup();
+
+        //
+        // I/O devices
+        //
+        settings.beginGroup(QStringLiteral("IO"));
+        if (!saveIODeviceConfigurations(settings, ptrConfiguration->ioDevices))
+        {
+            settings.endGroup();
+            settings.endGroup();
+            settings.endGroup();
+
+            return false;
+        }
         settings.endGroup();
 
         //
@@ -475,3 +512,138 @@ bool ConfigurationStorage::saveIECDevices(QSettings& settings, const QList<QShar
 
     return true;
 }
+
+
+bool ConfigurationStorage::loadIODeviceConfigurations(
+    QSettings& settings,
+    QList<QSharedPointer<C64IODeviceConfiguration>>& devices) const
+{
+    QList<QSharedPointer<C64IODeviceConfiguration>> loadedDevices;
+
+    const int deviceCount = settings.beginReadArray(QStringLiteral("Devices"));
+
+    for (int index = 0; index < deviceCount; ++index)
+    {
+        settings.setArrayIndex(index);
+
+        const QString typeName = settings.value(QStringLiteral("Type")).toString();
+        QSharedPointer<C64IODeviceConfiguration> ptrConfiguration;
+
+        if (typeName == QStringLiteral("FoundryControl"))
+        {
+            ptrConfiguration.reset(new FoundryControlConfiguration());
+        }
+        else if (typeName == QStringLiteral("GeoRAM"))
+        {
+            bool sizeValid = false;
+            const uint sizeKB = settings.value(
+                                            QStringLiteral("SizeKB"), GeoRAMConfiguration::Size512KB).toUInt(&sizeValid);
+
+            if (!sizeValid || !GeoRAMConfiguration::isValidSize(sizeKB))
+            {
+                settings.endArray();
+                return false;
+            }
+
+            GeoRAMConfiguration* ptrGeoRAMConfiguration = new GeoRAMConfiguration();
+            ptrGeoRAMConfiguration->setSizeKB(sizeKB);
+            ptrConfiguration.reset(ptrGeoRAMConfiguration);
+        }
+        else
+        {
+            settings.endArray();
+            return false;
+        }
+
+        ptrConfiguration->setEnabled(settings.value(QStringLiteral("Enabled"), false).toBool());
+        loadedDevices.append(ptrConfiguration);
+    }
+
+    settings.endArray();
+
+    // Older configurations do not contain an I/O device group yet.
+    // In that case, create the default disabled configurations.
+    if (deviceCount == 0)
+    {
+        loadedDevices.append(QSharedPointer<C64IODeviceConfiguration>(
+            new FoundryControlConfiguration()));
+
+        loadedDevices.append(QSharedPointer<C64IODeviceConfiguration>(
+            new GeoRAMConfiguration()));
+    }
+
+    QStringList errors;
+
+    if (!C64IODeviceConfigurationValidator::validate(loadedDevices, &errors))
+        return false;
+
+    devices = loadedDevices;
+
+    return true;
+}
+
+
+bool ConfigurationStorage::saveIODeviceConfigurations(
+    QSettings& settings,
+    const QList<QSharedPointer<C64IODeviceConfiguration>>& devices) const
+{
+    settings.beginWriteArray(QStringLiteral("Devices"), devices.size());
+
+    for (int index = 0; index < devices.size(); ++index)
+    {
+        settings.setArrayIndex(index);
+
+        const QSharedPointer<C64IODeviceConfiguration>& ptrConfiguration = devices[index];
+
+        if (ptrConfiguration.isNull())
+        {
+            settings.endArray();
+            return false;
+        }
+
+        settings.setValue(QStringLiteral("Enabled"), ptrConfiguration->enabled());
+
+        switch (ptrConfiguration->type())
+        {
+        case C64IODeviceType::FoundryControl:
+        {
+            const FoundryControlConfiguration* ptrFoundryControlConfiguration =
+                dynamic_cast<const FoundryControlConfiguration*>(ptrConfiguration.data());
+
+            if (ptrFoundryControlConfiguration == nullptr)
+            {
+                settings.endArray();
+                return false;
+            }
+
+            settings.setValue(QStringLiteral("Type"), QStringLiteral("FoundryControl"));
+            break;
+        }
+
+        case C64IODeviceType::GeoRAM:
+        {
+            const GeoRAMConfiguration* ptrGeoRAMConfiguration =
+                dynamic_cast<const GeoRAMConfiguration*>(ptrConfiguration.data());
+
+            if (ptrGeoRAMConfiguration == nullptr)
+            {
+                settings.endArray();
+                return false;
+            }
+
+            settings.setValue(QStringLiteral("Type"), QStringLiteral("GeoRAM"));
+            settings.setValue(QStringLiteral("SizeKB"), ptrGeoRAMConfiguration->sizeKB());
+            break;
+        }
+
+        default:
+            settings.endArray();
+            return false;
+        }
+    }
+
+    settings.endArray();
+
+    return true;
+}
+

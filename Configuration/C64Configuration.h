@@ -7,6 +7,7 @@
 #include "HostPlatform.h"
 #include "C64/C64ROMSet.h"
 #include "C64KeyboardConfiguration.h"
+#include "C64/IO/C64IODeviceConfiguration.h"
 #include "C64/IEC/IECDeviceConfiguration.h"
 
 
@@ -20,5 +21,6 @@ public:
     C64ROMSet romSet;
     C64KeyboardConfiguration keyboard;
 
+    QList<QSharedPointer<C64IODeviceConfiguration>> ioDevices;
     QList<QSharedPointer<IECDeviceConfiguration>> iecDevices;
 };

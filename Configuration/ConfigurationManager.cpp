@@ -5,6 +5,7 @@
 #include "ROMSetDetector.h"
 
 #include "Emulator/EmulatorController.h"
+#include "C64/IO/C64IODeviceConfigurationValidator.h"
 #include "C64/IEC/IECConfigurationValidator.h"
 #include "C64/IEC/IECSystemRequest.h"
 #include "C64/IEC/IECSystemResponse.h"
@@ -276,3 +277,41 @@ void ConfigurationManager::onIECRequestDone(
         requestIECConfigurations();
     }
 }
+
+
+bool ConfigurationManager::setIODeviceConfigurations(
+    const QList<QSharedPointer<C64IODeviceConfiguration>>& configurations)
+{
+    if (m_ptrActiveConfiguration == nullptr)
+        return false;
+
+    QList<QSharedPointer<C64IODeviceConfiguration>> copiedConfigurations;
+
+    for (const QSharedPointer<C64IODeviceConfiguration>& ptrConfiguration : configurations)
+    {
+        if (ptrConfiguration.isNull())
+            return false;
+
+        QSharedPointer<C64IODeviceConfiguration> ptrCopy(ptrConfiguration->clone());
+
+        if (ptrCopy.isNull())
+            return false;
+
+        copiedConfigurations.append(ptrCopy);
+    }
+
+    QStringList errors;
+
+    if (!C64IODeviceConfigurationValidator::validate(copiedConfigurations, &errors))
+    {
+        for (const QString& error : errors)
+            qWarning() << "ConfigurationManager: invalid I/O device configuration:" << error;
+
+        return false;
+    }
+
+    m_ptrActiveConfiguration->ioDevices.swap(copiedConfigurations);
+
+    return true;
+}
+
