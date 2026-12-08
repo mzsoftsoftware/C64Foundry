@@ -12,17 +12,13 @@ GeoRAMRowWidget::GeoRAMRowWidget(QWidget* parent)
 {
     ui->setupUi(this);
 
-    ui->widget_LEDRead->setLEDCount(1);
-    ui->widget_LEDWrite->setLEDCount(1);
-    ui->widget_LEDPageSet->setLEDCount(1);
-
-    ui->widget_LEDRead->setLEDColor(0, QColor(55, 190, 90));
-    ui->widget_LEDWrite->setLEDColor(0, QColor(235, 175, 45));
-    ui->widget_LEDPageSet->setLEDColor(0, QColor(70, 145, 230));
+    ui->widget_ActivityLED->setLEDCount(3);
+    ui->widget_ActivityLED->setLEDColor(0, QColor(55, 190, 90));
+    ui->widget_ActivityLED->setLEDColor(1, QColor(235, 175, 45));
+    ui->widget_ActivityLED->setLEDColor(2, QColor(70, 145, 230));
 
     setControlsEnabled(false);
 }
-
 
 GeoRAMRowWidget::~GeoRAMRowWidget()
 {
@@ -73,15 +69,14 @@ void GeoRAMRowWidget::setOperationState(
 void GeoRAMRowWidget::applyActivityEvent(const EmulatorIODeviceEvent& event)
 {
     if (event.readActivity)
-        ui->widget_LEDRead->triggerActivity();
+        ui->widget_ActivityLED->triggerActivity(0);
 
     if (event.writeActivity)
-        ui->widget_LEDWrite->triggerActivity();
+        ui->widget_ActivityLED->triggerActivity(1);
 
     if (event.pageSetActivity)
-        ui->widget_LEDPageSet->triggerActivity();
+        ui->widget_ActivityLED->triggerActivity(2);
 }
-
 
 void GeoRAMRowWidget::on_toolButton_Power_toggled(bool checked)
 {

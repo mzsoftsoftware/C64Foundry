@@ -59,10 +59,17 @@
     </spacer>
    </item>
    <item>
-    <widget class="IECOperationStatusWidget" name="widget_OperationStatus" native="true"/>
+    <widget class="IECOperationStatusWidget" name="widget_OperationStatus" native="true">
+     <property name="enabled">
+      <bool>false</bool>
+     </property>
+    </widget>
    </item>
    <item>
     <widget class="QToolButton" name="toolButton_Settings">
+     <property name="enabled">
+      <bool>false</bool>
+     </property>
      <property name="text">
       <string>...</string>
      </property>

@@ -12,15 +12,12 @@ FoundryControlRowWidget::FoundryControlRowWidget(QWidget* parent)
 {
     ui->setupUi(this);
 
-    ui->widget_LEDRead->setLEDCount(1);
-    ui->widget_LEDWrite->setLEDCount(1);
-
-    ui->widget_LEDRead->setLEDColor(0, QColor(55, 190, 90));
-    ui->widget_LEDWrite->setLEDColor(0, QColor(235, 175, 45));
+    ui->widget_ActivityLED->setLEDCount(2);
+    ui->widget_ActivityLED->setLEDColor(0, QColor(55, 190, 90));
+    ui->widget_ActivityLED->setLEDColor(1, QColor(235, 175, 45));
 
     setControlsEnabled(false);
 }
-
 
 FoundryControlRowWidget::~FoundryControlRowWidget()
 {
@@ -69,12 +66,11 @@ void FoundryControlRowWidget::applyActivityEvent(
     const EmulatorIODeviceEvent& event)
 {
     if (event.readActivity)
-        ui->widget_LEDRead->triggerActivity();
+        ui->widget_ActivityLED->triggerActivity(0);
 
     if (event.writeActivity)
-        ui->widget_LEDWrite->triggerActivity();
+        ui->widget_ActivityLED->triggerActivity(1);
 }
-
 
 void FoundryControlRowWidget::on_toolButton_Power_toggled(bool checked)
 {
