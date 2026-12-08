@@ -6,7 +6,6 @@
 
 #include "Emulator/EmulatorThread.h"
 #include "Emulator/EmulatorWorker.h"
-#include "C64/IO/C64IODevice.h"
 
 
 EmulatorController::EmulatorController(QObject* parent)
@@ -175,12 +174,6 @@ void EmulatorController::setSpeed(quint8 speed)
 {
     request(new EmulatorRequestSetSpeed(speed));
 }
-
-void EmulatorController::setIODeviceEnabled(Emulator::IODevice device, bool enabled)
-{
-    request(new EmulatorRequestSetIODeviceEnabled(device, enabled));
-}
-
 
 C64IODeviceRequest::RequestId EmulatorController::request(C64IODeviceRequest* ptrRequest)
 {

@@ -41,7 +41,6 @@ public slots:
     IECRequest::RequestId request(IECRequest* ptrRequest);
 
     // Emulator operations
-    void setIODeviceEnabled(Emulator::IODevice device, bool enabled);
     void loadROMSet(const C64ROMSet& romSet);
     void loadProgram(quint16 address, const QByteArray& data);
     void input(const InputEvent& event);
