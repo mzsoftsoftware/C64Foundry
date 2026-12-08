@@ -54,6 +54,7 @@ add_library(C64FoundryCore STATIC
     C64/IO/C64IODeviceManager.h C64/IO/C64IODeviceManager.cpp
     C64/IO/FoundryControl.h C64/IO/FoundryControl.cpp
     C64/IO/FoundryControlConfiguration.h C64/IO/FoundryControlConfiguration.cpp
+    C64/IO/GeoRAM.h C64/IO/GeoRAM.cpp
     C64/IO/GeoRAMConfiguration.h C64/IO/GeoRAMConfiguration.cpp
 
     C64/UserPort/UserPortBus.h C64/UserPort/UserPortBus.cpp
