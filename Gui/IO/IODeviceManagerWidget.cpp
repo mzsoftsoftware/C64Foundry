@@ -350,7 +350,7 @@ void IODeviceManagerWidget::onGeoRAMSettingsRequested()
     GeoRAMRowWidget* ptrRow =
         dynamic_cast<GeoRAMRowWidget*>(findRow(Emulator::IODevice::GeoRAM));
 
-    if (ptrRow == nullptr || ptrRow->isEnabled() || ptrRow->isBusy())
+    if (ptrRow == nullptr || ptrRow->isBusy())
         return;
 
     const C64IODeviceConfiguration* ptrConfiguration =
@@ -371,7 +371,11 @@ void IODeviceManagerWidget::onGeoRAMSettingsRequested()
     if (dialog.exec() != QDialog::Accepted)
         return;
 
-    const GeoRAMConfiguration newConfiguration = dialog.configuration();
+    GeoRAMConfiguration newConfiguration = dialog.configuration();
+
+    // Der Dialog ändert ausschließlich die Größe.
+    // Der Aktivierungszustand muss erhalten bleiben.
+    newConfiguration.setEnabled(ptrGeoRAMConfiguration->enabled());
 
     if (newConfiguration.sizeKB() == ptrGeoRAMConfiguration->sizeKB())
         return;

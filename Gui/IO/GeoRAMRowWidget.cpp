@@ -55,7 +55,7 @@ void GeoRAMRowWidget::setPowerButtonChecked(bool checked)
 void GeoRAMRowWidget::setControlsEnabled(bool enabled)
 {
     ui->toolButton_Power->setEnabled(enabled);
-    ui->toolButton_Settings->setEnabled(enabled && !isEnabled());
+    ui->toolButton_Settings->setEnabled(enabled);
 }
 
 
@@ -86,7 +86,7 @@ void GeoRAMRowWidget::on_toolButton_Power_toggled(bool checked)
 
 void GeoRAMRowWidget::on_toolButton_Settings_clicked()
 {
-    if (isEnabled() || isBusy())
+    if (isBusy())
         return;
 
     emit settingsRequested();

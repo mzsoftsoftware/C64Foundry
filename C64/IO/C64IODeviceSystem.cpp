@@ -285,15 +285,14 @@ C64IODeviceResponse::Result C64IODeviceSystem::setConfiguration(
     if (ptrCurrentConfiguration.isNull())
         return C64IODeviceResponse::Result::InvalidParameter;
 
-    if (ptrCurrentConfiguration->enabled())
-        return C64IODeviceResponse::Result::Failed;
-
     ConfigurationPtr ptrNewConfiguration(configuration.clone());
 
     if (ptrNewConfiguration.isNull())
         return C64IODeviceResponse::Result::Failed;
 
-    if (ptrNewConfiguration->enabled())
+    // Eine Konfigurationsänderung darf den Power-Zustand
+    // des Gerätes nicht verändern.
+    if (ptrNewConfiguration->enabled() != ptrCurrentConfiguration->enabled())
         return C64IODeviceResponse::Result::InvalidParameter;
 
     QList<ConfigurationPtr> stagedConfigurations;
@@ -325,8 +324,11 @@ C64IODeviceResponse::Result C64IODeviceSystem::setConfiguration(
     if (!C64IODeviceConfigurationValidator::validate(stagedConfigurations, &errors))
         return C64IODeviceResponse::Result::InvalidParameter;
 
-    if (configuration.type() == C64IODeviceType::GeoRAM && m_ptrGeoRAM != nullptr)
+    if (configuration.type() == C64IODeviceType::GeoRAM)
     {
+        if (m_ptrGeoRAM == nullptr)
+            return C64IODeviceResponse::Result::DeviceUnavailable;
+
         const GeoRAMConfiguration* ptrGeoRAMConfiguration =
             dynamic_cast<const GeoRAMConfiguration*>(ptrNewConfiguration.data());
 
@@ -337,6 +339,11 @@ C64IODeviceResponse::Result C64IODeviceSystem::setConfiguration(
         {
             if (!m_ptrGeoRAM->setSizeKB(ptrGeoRAMConfiguration->sizeKB()))
                 return C64IODeviceResponse::Result::InvalidParameter;
+
+            // Die Speichergröße wurde geändert.
+            // Der C64 wird vollständig soft zurückgesetzt.
+            if (m_ptrMachine != nullptr)
+                m_ptrMachine->softReset();
         }
     }
 
