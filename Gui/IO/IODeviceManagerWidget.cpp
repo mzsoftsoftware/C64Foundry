@@ -60,6 +60,9 @@ void IODeviceManagerWidget::setController(EmulatorController* ptrController)
     connect(m_ptrController, &EmulatorController::ioDeviceEventsChanged,
             this, &IODeviceManagerWidget::onIODeviceEventsChanged);
 
+    connect(m_ptrController, &EmulatorController::ioDeviceConfigurationsChanged,
+            this, &IODeviceManagerWidget::onIODeviceConfigurationsChanged);
+
     refreshDeviceRows();
     requestConfigurations();
 }
@@ -394,4 +397,9 @@ void IODeviceManagerWidget::onIODeviceEventsChanged(
         if (ptrRow != nullptr)
             ptrRow->processActivityEvent(event);
     }
+}
+
+void IODeviceManagerWidget::onIODeviceConfigurationsChanged()
+{
+    requestConfigurations();
 }

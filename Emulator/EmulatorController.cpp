@@ -57,6 +57,9 @@ EmulatorController::EmulatorController(QObject* parent)
     connect(m_ptrWorker, &EmulatorWorker::ioDeviceRequestDone,
             this, &EmulatorController::ioDeviceRequestDone,
             Qt::QueuedConnection);
+    connect(m_ptrWorker, &EmulatorWorker::ioDeviceConfigurationsChanged,
+            this, &EmulatorController::ioDeviceConfigurationsChanged,
+            Qt::QueuedConnection);
 
     // IEC events
     connect(m_ptrWorker, &EmulatorWorker::iecSystemEventsChanged,

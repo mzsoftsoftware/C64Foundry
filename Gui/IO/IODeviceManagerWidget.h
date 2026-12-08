@@ -44,6 +44,7 @@ private slots:
 
     void onIODeviceRequestDone(QSharedPointer<C64IODeviceResponse> response);
     void onIODeviceEventsChanged(EmulatorIODeviceEventList events);
+    void onIODeviceConfigurationsChanged();
 
 private:
     void refreshDeviceRows();
