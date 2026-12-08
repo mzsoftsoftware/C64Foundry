@@ -246,3 +246,65 @@ C64IODeviceResponse::Result C64IODeviceSystem::processRequest(const C64IODeviceR
 
     return C64IODeviceResponse::Result::Success;
 }
+
+C64IODeviceResponse::Result C64IODeviceSystem::setConfiguration(
+    const C64IODeviceConfiguration& configuration)
+{
+    ConfigurationPtr ptrCurrentConfiguration =
+        this->configuration(
+            configuration.type() == C64IODeviceType::FoundryControl
+                ? Emulator::IODevice::FoundryControl
+                : Emulator::IODevice::GeoRAM);
+
+    if (ptrCurrentConfiguration.isNull())
+        return C64IODeviceResponse::Result::InvalidParameter;
+
+    // Einstellungen dürfen nur geändert werden, wenn das Gerät ausgeschaltet ist.
+    if (ptrCurrentConfiguration->enabled())
+        return C64IODeviceResponse::Result::InvalidState;
+
+    ConfigurationPtr ptrNewConfiguration(configuration.clone());
+
+    if (ptrNewConfiguration.isNull())
+        return C64IODeviceResponse::Result::Failed;
+
+    QList<ConfigurationPtr> stagedConfigurations;
+
+    bool configurationReplaced = false;
+
+    for (const ConfigurationPtr& ptrExistingConfiguration : m_configurations)
+    {
+        if (ptrExistingConfiguration.isNull())
+            return C64IODeviceResponse::Result::Failed;
+
+        if (ptrExistingConfiguration->type() == configuration.type())
+        {
+            stagedConfigurations.append(ptrNewConfiguration);
+            configurationReplaced = true;
+        }
+        else
+        {
+            stagedConfigurations.append(
+                ConfigurationPtr(ptrExistingConfiguration->clone()));
+        }
+    }
+
+    if (!configurationReplaced)
+        return C64IODeviceResponse::Result::InvalidParameter;
+
+    // Die Geräteeinstellung darf den Aktivierungszustand nicht verändern.
+    if (ptrNewConfiguration->enabled())
+        return C64IODeviceResponse::Result::InvalidParameter;
+
+    QStringList errors;
+
+    if (!C64IODeviceConfigurationValidator::validate(
+            stagedConfigurations, &errors))
+    {
+        return C64IODeviceResponse::Result::InvalidParameter;
+    }
+
+    m_configurations.swap(stagedConfigurations);
+
+    return C64IODeviceResponse::Result::Success;
+}

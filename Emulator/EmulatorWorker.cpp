@@ -302,7 +302,8 @@ void EmulatorWorker::processNextRequest(bool& bRestartTiming)
         const bool bConfigurationChanged =
             result == C64IODeviceResponse::Result::Success &&
             (dynamic_cast<C64IODeviceSetEnabledRequest*>(ptrIODeviceRequest) != nullptr ||
-             dynamic_cast<C64IODeviceRestoreConfigurationsRequest*>(ptrIODeviceRequest) != nullptr);
+             dynamic_cast<C64IODeviceRestoreConfigurationsRequest*>(ptrIODeviceRequest) != nullptr ||
+             dynamic_cast<C64IODeviceSetConfigurationRequest*>(ptrIODeviceRequest) != nullptr);
 
         delete ptrIODeviceRequest;
 

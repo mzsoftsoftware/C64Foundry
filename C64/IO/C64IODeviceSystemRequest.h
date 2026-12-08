@@ -99,3 +99,34 @@ private:
     Emulator::IODevice m_device;
     bool m_enabled;
 };
+
+class C64IODeviceSetConfigurationRequest : public C64IODeviceSystemRequest
+{
+public:
+    explicit C64IODeviceSetConfigurationRequest(const C64IODeviceConfiguration& configuration)
+        : m_ptrConfiguration(configuration.clone())
+    {
+    }
+
+    C64IODeviceType type() const
+    {
+        return m_ptrConfiguration.isNull()
+        ? C64IODeviceType::GeoRAM
+        : m_ptrConfiguration->type();
+    }
+
+    QSharedPointer<C64IODeviceResponse> createResponse() const override
+    {
+        C64IODeviceSetConfigurationResponse* ptrResponse =
+            new C64IODeviceSetConfigurationResponse(id());
+
+        ptrResponse->setType(type());
+
+        return QSharedPointer<C64IODeviceResponse>(ptrResponse);
+    }
+
+    bool execute(C64IODeviceSystem& system, C64IODeviceSystemResponse& response) const override;
+
+private:
+    QSharedPointer<C64IODeviceConfiguration> m_ptrConfiguration;
+};

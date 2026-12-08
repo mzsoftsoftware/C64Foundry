@@ -82,3 +82,18 @@ private:
     Emulator::IODevice m_device = Emulator::IODevice::FoundryControl;
     bool m_enabled = false;
 };
+
+class C64IODeviceSetConfigurationResponse : public C64IODeviceSystemResponse
+{
+public:
+    explicit C64IODeviceSetConfigurationResponse(RequestId requestId)
+        : C64IODeviceSystemResponse(requestId)
+    {
+    }
+
+    C64IODeviceType type() const { return m_type; }
+    void setType(C64IODeviceType type) { m_type = type; }
+
+private:
+    C64IODeviceType m_type = C64IODeviceType::GeoRAM;
+};

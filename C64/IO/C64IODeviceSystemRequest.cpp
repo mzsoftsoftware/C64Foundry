@@ -41,3 +41,21 @@ bool C64IODeviceSetEnabledRequest::execute(C64IODeviceSystem& system, C64IODevic
 
     return result == C64IODeviceResponse::Result::Success;
 }
+
+bool C64IODeviceSetConfigurationRequest::execute(
+    C64IODeviceSystem& system,
+    C64IODeviceSystemResponse& response) const
+{
+    C64IODeviceSetConfigurationResponse* ptrResponse =
+        dynamic_cast<C64IODeviceSetConfigurationResponse*>(&response);
+
+    if (ptrResponse == nullptr || m_ptrConfiguration.isNull())
+        return false;
+
+    const C64IODeviceResponse::Result result =
+        system.setConfiguration(*m_ptrConfiguration);
+
+    ptrResponse->setResult(result);
+
+    return result == C64IODeviceResponse::Result::Success;
+}

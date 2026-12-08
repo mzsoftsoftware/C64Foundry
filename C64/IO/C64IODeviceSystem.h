@@ -26,6 +26,7 @@ public:
     C64IODeviceSystem& operator=(const C64IODeviceSystem&) = delete;
 
     QList<ConfigurationPtr> configurations() const;
+    C64IODeviceResponse::Result setConfiguration(const C64IODeviceConfiguration& configuration);
 
     bool restoreConfigurations(const QList<ConfigurationPtr>& configurations);
     C64IODeviceResponse::Result setEnabled(Emulator::IODevice device, bool enabled);
