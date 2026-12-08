@@ -87,6 +87,18 @@
    </attribute>
    <widget class="IECPrinterOutputDockWidget" name="dockWidgetContents_PrinterOutput"/>
   </widget>
+  <widget class="QDockWidget" name="dockWidget_IOControl">
+   <property name="windowTitle">
+    <string>IO Control</string>
+   </property>
+   <property name="dockLocation">
+    <enum>Qt::DockWidgetArea::TopDockWidgetArea</enum>
+   </property>
+   <attribute name="dockWidgetArea">
+    <number>4</number>
+   </attribute>
+   <widget class="IODeviceManagerWidget" name="dockWidgetContents_IOControl"/>
+  </widget>
   <action name="actionResetWindowLayout">
    <property name="text">
     <string>Reset Window Layout</string>
@@ -122,6 +134,12 @@
    <class>IECPrinterOutputDockWidget</class>
    <extends>QWidget</extends>
    <header>Gui/IEC/IECPrinterOutputDockWidget.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>IODeviceManagerWidget</class>
+   <extends>QWidget</extends>
+   <header>Gui/IO/IODeviceManagerWidget.h</header>
    <container>1</container>
   </customwidget>
  </customwidgets>

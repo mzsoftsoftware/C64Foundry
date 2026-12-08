@@ -48,10 +48,10 @@ bool MainWindow::initialize()
         return false;
 
     m_ptrEmulatorController = new EmulatorController(this);
-    connect(m_ptrEmulatorController, &EmulatorController::iecRequestDone,
-            this, &MainWindow::onIECConfigurationsRestored);
+    connect(m_ptrEmulatorController, &EmulatorController::iecRequestDone, this, &MainWindow::onIECConfigurationsRestored);
 
     ui->dockWidgetContents_EmulatorControl->setController(m_ptrEmulatorController);
+    ui->dockWidgetContents_IOControl->setController(m_ptrEmulatorController);
     ui->dockWidgetContents_IECControl->setController(m_ptrEmulatorController);
     ui->dockWidgetContents_PrinterOutput->setController(m_ptrEmulatorController);
 
@@ -72,10 +72,7 @@ bool MainWindow::initialize()
 
     m_ptrEmulatorController->start();
 
-    m_restoreIECRequestId = m_ptrEmulatorController->request(
-        new IECSystemRestoreConfigurationsRequest(
-            m_ptrConfigurationManager->activeConfiguration()->iecDevices));
-
+    m_restoreIECRequestId = m_ptrEmulatorController->request(new IECSystemRestoreConfigurationsRequest(m_ptrConfigurationManager->activeConfiguration()->iecDevices));
     if (m_restoreIECRequestId == 0)
     {
         QMessageBox::critical(this, tr("IEC configuration error"), tr("Could not submit the IEC configuration restore request."));
