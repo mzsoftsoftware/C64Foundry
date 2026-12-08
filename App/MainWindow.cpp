@@ -129,9 +129,10 @@ void MainWindow::saveWindowLayout()
 
     settings.beginGroup(QStringLiteral("MainWindow"));
     settings.setValue(QStringLiteral("Geometry"), saveGeometry());
-    settings.setValue(QStringLiteral("State"), saveState());
+    settings.setValue(QStringLiteral("State"), saveState(1));
     settings.endGroup();
 }
+
 void MainWindow::restoreWindowLayout()
 {
     QSettings settings;
@@ -141,35 +142,59 @@ void MainWindow::restoreWindowLayout()
     if (settings.contains(QStringLiteral("Geometry")))
         restoreGeometry(settings.value(QStringLiteral("Geometry")).toByteArray());
 
+    bool bStateRestored = false;
+
     if (settings.contains(QStringLiteral("State")))
-        restoreState(settings.value(QStringLiteral("State")).toByteArray());
+        bStateRestored = restoreState(settings.value(QStringLiteral("State")).toByteArray(), 1);
 
     settings.endGroup();
+
+    if (!bStateRestored)
+        resetWindowLayout();
 }
+
 void MainWindow::resetWindowLayout()
 {
+    setUpdatesEnabled(false);
+
     ui->dockWidget_EmulatorControl->setFloating(false);
-    ui->dockWidget_IOControl->setFloating(false);
     ui->dockWidget_IECControl->setFloating(false);
+    ui->dockWidget_IOControl->setFloating(false);
     ui->dockWidget_Video->setFloating(false);
     ui->dockWidget_VirtualKeyboard->setFloating(false);
     ui->dockWidget_PrinterOutput->setFloating(false);
 
+    // Control tab group
     addDockWidget(Qt::TopDockWidgetArea, ui->dockWidget_EmulatorControl);
-    splitDockWidget(ui->dockWidget_EmulatorControl, ui->dockWidget_IOControl, Qt::Horizontal);
-    splitDockWidget(ui->dockWidget_IOControl, ui->dockWidget_IECControl, Qt::Horizontal);
+    addDockWidget(Qt::TopDockWidgetArea, ui->dockWidget_IECControl);
+    addDockWidget(Qt::TopDockWidgetArea, ui->dockWidget_IOControl);
 
+    tabifyDockWidget(ui->dockWidget_EmulatorControl, ui->dockWidget_IECControl);
+    tabifyDockWidget(ui->dockWidget_EmulatorControl, ui->dockWidget_IOControl);
+
+    // Video
     addDockWidget(Qt::RightDockWidgetArea, ui->dockWidget_Video);
 
+    // Input / Output tab group
     addDockWidget(Qt::BottomDockWidgetArea, ui->dockWidget_VirtualKeyboard);
-    splitDockWidget(ui->dockWidget_VirtualKeyboard, ui->dockWidget_PrinterOutput, Qt::Horizontal);
+    addDockWidget(Qt::BottomDockWidgetArea, ui->dockWidget_PrinterOutput);
 
+    tabifyDockWidget(ui->dockWidget_VirtualKeyboard, ui->dockWidget_PrinterOutput);
+
+    // Show all dock widgets
     ui->dockWidget_EmulatorControl->show();
-    ui->dockWidget_IOControl->show();
     ui->dockWidget_IECControl->show();
+    ui->dockWidget_IOControl->show();
     ui->dockWidget_Video->show();
     ui->dockWidget_VirtualKeyboard->show();
     ui->dockWidget_PrinterOutput->show();
+
+    // Select the initial tabs
+    ui->dockWidget_EmulatorControl->raise();
+    ui->dockWidget_VirtualKeyboard->raise();
+
+    setUpdatesEnabled(true);
+    update();
 }
 
 bool MainWindow::validateConfiguration()
