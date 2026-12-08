@@ -299,10 +299,18 @@ void EmulatorWorker::processNextRequest(bool& bRestartTiming)
 
         response->setResult(result);
 
+        const bool bConfigurationChanged =
+            result == C64IODeviceResponse::Result::Success &&
+            (dynamic_cast<C64IODeviceSetEnabledRequest*>(ptrIODeviceRequest) != nullptr ||
+             dynamic_cast<C64IODeviceRestoreConfigurationsRequest*>(ptrIODeviceRequest) != nullptr);
+
         delete ptrIODeviceRequest;
 
         forwardIODeviceEvents();
         forwardIECEvents();
+
+        if (bConfigurationChanged)
+            emit ioDeviceConfigurationsChanged();
 
         emit ioDeviceRequestDone(response);
 
@@ -765,13 +773,12 @@ void EmulatorWorker::request(C64IODeviceRequest* ptrRequest)
 }
 
 
-C64IODeviceResponse::Result EmulatorWorker::processIODeviceRequest(const C64IODeviceRequest* ptrRequest, C64IODeviceResponse& response)
+C64IODeviceResponse::Result EmulatorWorker::processIODeviceRequest(
+    const C64IODeviceRequest* ptrRequest,
+    C64IODeviceResponse& response)
 {
     if (ptrRequest == nullptr || m_ptrIODeviceSystem == nullptr)
         return C64IODeviceResponse::Result::InvalidParameter;
-
-    if (m_ptrFoundryControl != nullptr)
-        m_ptrFoundryControl->setSpeedRegister(m_speed);
 
     return m_ptrIODeviceSystem->processRequest(*ptrRequest, response);
 }

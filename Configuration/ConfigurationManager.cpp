@@ -173,13 +173,20 @@ bool ConfigurationManager::setIECConfigurations(const QList<QSharedPointer<IECDe
     return true;
 }
 
-void ConfigurationManager::startIECSynchronization(
-    EmulatorController* ptrController)
+void ConfigurationManager::startIECSynchronization(EmulatorController* ptrController)
 {
-    if (ptrController == nullptr || m_ptrEmulatorController != nullptr)
+    if (ptrController == nullptr)
+        return;
+
+    if (m_ptrEmulatorController != nullptr && m_ptrEmulatorController != ptrController)
         return;
 
     m_ptrEmulatorController = ptrController;
+
+    if (m_bIECSynchronizationStarted)
+        return;
+
+    m_bIECSynchronizationStarted = true;
 
     connect(m_ptrEmulatorController,
             &EmulatorController::iecSystemEventsChanged,
@@ -315,3 +322,97 @@ bool ConfigurationManager::setIODeviceConfigurations(
     return true;
 }
 
+void ConfigurationManager::startIODeviceSynchronization(EmulatorController* ptrController)
+{
+    if (ptrController == nullptr)
+        return;
+
+    if (m_ptrEmulatorController != nullptr && m_ptrEmulatorController != ptrController)
+        return;
+
+    m_ptrEmulatorController = ptrController;
+
+    if (m_bIODeviceSynchronizationStarted)
+        return;
+
+    m_bIODeviceSynchronizationStarted = true;
+
+    connect(m_ptrEmulatorController,
+            &EmulatorController::ioDeviceConfigurationsChanged,
+            this,
+            &ConfigurationManager::onIODeviceConfigurationsChanged);
+
+    connect(m_ptrEmulatorController,
+            &EmulatorController::ioDeviceRequestDone,
+            this,
+            &ConfigurationManager::onIODeviceRequestDone);
+
+    qDebug() << "ConfigurationManager: I/O device synchronization started";
+
+    requestIODeviceConfigurations();
+}
+
+void ConfigurationManager::onIODeviceConfigurationsChanged()
+{
+    requestIODeviceConfigurations();
+}
+
+void ConfigurationManager::requestIODeviceConfigurations()
+{
+    if (m_ptrEmulatorController == nullptr)
+        return;
+
+    if (m_ioDeviceConfigurationRequestId != 0)
+    {
+        m_bIODeviceRefreshPending = true;
+        return;
+    }
+
+    m_ioDeviceConfigurationRequestId =
+        m_ptrEmulatorController->request(new C64IODeviceGetConfigurationsRequest());
+
+    if (m_ioDeviceConfigurationRequestId == 0)
+    {
+        qWarning() << "ConfigurationManager: could not request I/O device configurations";
+        m_bIODeviceRefreshPending = true;
+    }
+}
+
+void ConfigurationManager::onIODeviceRequestDone(QSharedPointer<C64IODeviceResponse> response)
+{
+    if (response.isNull())
+        return;
+
+    if (m_ioDeviceConfigurationRequestId == 0 ||
+        response->requestId() != m_ioDeviceConfigurationRequestId)
+    {
+        return;
+    }
+
+    m_ioDeviceConfigurationRequestId = 0;
+
+    const C64IODeviceGetConfigurationsResponse* ptrIODeviceResponse =
+        dynamic_cast<const C64IODeviceGetConfigurationsResponse*>(response.data());
+
+    if (!response->success() || ptrIODeviceResponse == nullptr)
+    {
+        qWarning() << "ConfigurationManager: could not retrieve I/O device configurations";
+        m_bIODeviceRefreshPending = true;
+    }
+    else if (!setIODeviceConfigurations(ptrIODeviceResponse->configurations()))
+    {
+        qWarning() << "ConfigurationManager: could not update I/O device configurations";
+        m_bIODeviceRefreshPending = true;
+    }
+    else
+    {
+        if (!save())
+            qWarning() << "ConfigurationManager: I/O device configurations could not be persisted";
+    }
+
+    if (m_bIODeviceRefreshPending)
+    {
+        m_bIODeviceRefreshPending = false;
+        requestIODeviceConfigurations();
+    }
+}

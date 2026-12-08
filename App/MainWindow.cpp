@@ -16,6 +16,9 @@
 
 #include "Storage/PRG/C64PRGFile.h"
 
+#include "C64/IO/C64IODeviceSystemRequest.h"
+#include "C64/IO/C64IODeviceSystemResponse.h"
+
 #include "C64/IEC/IECSystemRequest.h"
 #include "C64/IEC/IECSystemResponse.h"
 
@@ -37,45 +40,69 @@ MainWindow::~MainWindow()
 bool MainWindow::initialize()
 {
     m_ptrConfigurationManager = new ConfigurationManager(this);
+
     if (!m_ptrConfigurationManager->initialize())
     {
         QMessageBox::critical(this, tr("Configuration error"), tr("The configuration could not be initialized."));
         return false;
     }
-    connect(m_ptrConfigurationManager, &ConfigurationManager::saveErrorChanged, this, &MainWindow::onConfigurationSaveErrorChanged);
+
+    connect(m_ptrConfigurationManager, &ConfigurationManager::saveErrorChanged,
+            this, &MainWindow::onConfigurationSaveErrorChanged);
 
     if (!validateConfiguration())
         return false;
 
     m_ptrEmulatorController = new EmulatorController(this);
-    connect(m_ptrEmulatorController, &EmulatorController::iecRequestDone, this, &MainWindow::onIECConfigurationsRestored);
+
+    connect(m_ptrEmulatorController, &EmulatorController::ioDeviceRequestDone,
+            this, &MainWindow::onIODeviceConfigurationsRestored);
+
+    connect(m_ptrEmulatorController, &EmulatorController::iecRequestDone,
+            this, &MainWindow::onIECConfigurationsRestored);
 
     ui->dockWidgetContents_EmulatorControl->setController(m_ptrEmulatorController);
     ui->dockWidgetContents_IOControl->setController(m_ptrEmulatorController);
     ui->dockWidgetContents_IECControl->setController(m_ptrEmulatorController);
     ui->dockWidgetContents_PrinterOutput->setController(m_ptrEmulatorController);
 
-    connect(m_ptrEmulatorController, &EmulatorController::videoFrameSourceReady, this, &MainWindow::onVideoFrameSourceReady, Qt::QueuedConnection);
+    connect(m_ptrEmulatorController, &EmulatorController::videoFrameSourceReady,
+            this, &MainWindow::onVideoFrameSourceReady, Qt::QueuedConnection);
 
     m_ptrKeyboardController = new KeyboardController(m_ptrConfigurationManager, this);
     qApp->installEventFilter(m_ptrKeyboardController);
-    connect(m_ptrKeyboardController, &KeyboardController::input, m_ptrEmulatorController, &EmulatorController::input);
+
+    connect(m_ptrKeyboardController, &KeyboardController::input,
+            m_ptrEmulatorController, &EmulatorController::input);
 
     ui->dockWidgetContents_VirtualKeyboard->setMode(C64KeyboardWidget::Mode::Input);
-    connect(ui->dockWidgetContents_VirtualKeyboard, &C64KeyboardWidget::keyPressed, m_ptrKeyboardController, &KeyboardController::virtualKeyPressed);
-    connect(ui->dockWidgetContents_VirtualKeyboard, &C64KeyboardWidget::keyReleased, m_ptrKeyboardController, &KeyboardController::virtualKeyReleased);
-    connect(m_ptrKeyboardController, &KeyboardController::keyStateChanged, ui->dockWidgetContents_VirtualKeyboard, &C64KeyboardWidget::setKeyboardKeyPressed);
-    connect(m_ptrKeyboardController, &KeyboardController::keyboardStateReset, ui->dockWidgetContents_VirtualKeyboard, &C64KeyboardWidget::resetKeyboardState);
+
+    connect(ui->dockWidgetContents_VirtualKeyboard, &C64KeyboardWidget::keyPressed,
+            m_ptrKeyboardController, &KeyboardController::virtualKeyPressed);
+
+    connect(ui->dockWidgetContents_VirtualKeyboard, &C64KeyboardWidget::keyReleased,
+            m_ptrKeyboardController, &KeyboardController::virtualKeyReleased);
+
+    connect(m_ptrKeyboardController, &KeyboardController::keyStateChanged,
+            ui->dockWidgetContents_VirtualKeyboard, &C64KeyboardWidget::setKeyboardKeyPressed);
+
+    connect(m_ptrKeyboardController, &KeyboardController::keyboardStateReset,
+            ui->dockWidgetContents_VirtualKeyboard, &C64KeyboardWidget::resetKeyboardState);
 
     setupDockWidgetsMenu();
     restoreWindowLayout();
 
     m_ptrEmulatorController->start();
 
-    m_restoreIECRequestId = m_ptrEmulatorController->request(new IECSystemRestoreConfigurationsRequest(m_ptrConfigurationManager->activeConfiguration()->iecDevices));
-    if (m_restoreIECRequestId == 0)
+    m_restoreIODeviceRequestId =
+        m_ptrEmulatorController->request(
+            new C64IODeviceRestoreConfigurationsRequest(
+                m_ptrConfigurationManager->activeConfiguration()->ioDevices));
+
+    if (m_restoreIODeviceRequestId == 0)
     {
-        QMessageBox::critical(this, tr("IEC configuration error"), tr("Could not submit the IEC configuration restore request."));
+        QMessageBox::critical(this, tr("I/O configuration error"),
+                              tr("Could not submit the I/O device configuration restore request."));
         return false;
     }
 
@@ -87,6 +114,7 @@ void MainWindow::setupDockWidgetsMenu()
     QAction* ptrSeparator = ui->menuView->actions().first();
 
     ui->menuView->insertAction(ptrSeparator, ui->dockWidget_EmulatorControl->toggleViewAction());
+    ui->menuView->insertAction(ptrSeparator, ui->dockWidget_IOControl->toggleViewAction());
     ui->menuView->insertAction(ptrSeparator, ui->dockWidget_IECControl->toggleViewAction());
     ui->menuView->insertAction(ptrSeparator, ui->dockWidget_Video->toggleViewAction());
     ui->menuView->insertAction(ptrSeparator, ui->dockWidget_VirtualKeyboard->toggleViewAction());
@@ -121,18 +149,23 @@ void MainWindow::restoreWindowLayout()
 void MainWindow::resetWindowLayout()
 {
     ui->dockWidget_EmulatorControl->setFloating(false);
+    ui->dockWidget_IOControl->setFloating(false);
     ui->dockWidget_IECControl->setFloating(false);
     ui->dockWidget_Video->setFloating(false);
     ui->dockWidget_VirtualKeyboard->setFloating(false);
     ui->dockWidget_PrinterOutput->setFloating(false);
 
     addDockWidget(Qt::TopDockWidgetArea, ui->dockWidget_EmulatorControl);
-    splitDockWidget(ui->dockWidget_EmulatorControl, ui->dockWidget_IECControl, Qt::Horizontal);
+    splitDockWidget(ui->dockWidget_EmulatorControl, ui->dockWidget_IOControl, Qt::Horizontal);
+    splitDockWidget(ui->dockWidget_IOControl, ui->dockWidget_IECControl, Qt::Horizontal);
+
     addDockWidget(Qt::RightDockWidgetArea, ui->dockWidget_Video);
+
     addDockWidget(Qt::BottomDockWidgetArea, ui->dockWidget_VirtualKeyboard);
     splitDockWidget(ui->dockWidget_VirtualKeyboard, ui->dockWidget_PrinterOutput, Qt::Horizontal);
 
     ui->dockWidget_EmulatorControl->show();
+    ui->dockWidget_IOControl->show();
     ui->dockWidget_IECControl->show();
     ui->dockWidget_Video->show();
     ui->dockWidget_VirtualKeyboard->show();
@@ -184,11 +217,11 @@ void MainWindow::onIECConfigurationsRestored(QSharedPointer<IECResponse> respons
     if (response.isNull())
         return;
 
-    if (m_restoreIECRequestId == 0)
+    if (m_restoreIECRequestId == 0 ||
+        response->requestId() != m_restoreIECRequestId)
+    {
         return;
-
-    if (response->requestId() != m_restoreIECRequestId)
-        return;
+    }
 
     m_restoreIECRequestId = 0;
 
@@ -197,7 +230,8 @@ void MainWindow::onIECConfigurationsRestored(QSharedPointer<IECResponse> respons
 
     if (!response->success() || ptrRestoreResponse == nullptr)
     {
-        QMessageBox::critical(this, tr("IEC configuration error"), tr("The saved IEC device configurations could not be restored."));
+        QMessageBox::critical(this, tr("IEC configuration error"),
+                              tr("The saved IEC device configurations could not be restored."));
 
         QApplication::quit();
         return;
@@ -205,8 +239,11 @@ void MainWindow::onIECConfigurationsRestored(QSharedPointer<IECResponse> respons
 
     qDebug() << "MainWindow: IEC configurations restored successfully";
 
+    m_ptrConfigurationManager->startIODeviceSynchronization(m_ptrEmulatorController);
     m_ptrConfigurationManager->startIECSynchronization(m_ptrEmulatorController);
-    m_ptrEmulatorController->loadROMSet(m_ptrConfigurationManager->activeConfiguration()->romSet);
+
+    m_ptrEmulatorController->loadROMSet(
+        m_ptrConfigurationManager->activeConfiguration()->romSet);
 }
 
 void MainWindow::onConfigurationSaveErrorChanged(bool bError)
@@ -227,4 +264,45 @@ void MainWindow::onVideoFrameSourceReady(VideoFrameSource* ptrSource)
 
     m_ptrVideoController = new VideoController(ptrSource, this);
     m_ptrVideoController->setVideoWidget(ui->dockWidgetContents_VideoWindow);
+}
+
+void MainWindow::onIODeviceConfigurationsRestored(QSharedPointer<C64IODeviceResponse> response)
+{
+    if (response.isNull())
+        return;
+
+    if (m_restoreIODeviceRequestId == 0 ||
+        response->requestId() != m_restoreIODeviceRequestId)
+    {
+        return;
+    }
+
+    m_restoreIODeviceRequestId = 0;
+
+    const C64IODeviceRestoreConfigurationsResponse* ptrRestoreResponse =
+        dynamic_cast<const C64IODeviceRestoreConfigurationsResponse*>(response.data());
+
+    if (!response->success() || ptrRestoreResponse == nullptr)
+    {
+        QMessageBox::critical(this, tr("I/O configuration error"),
+                              tr("The saved I/O device configurations could not be restored."));
+
+        QApplication::quit();
+        return;
+    }
+
+    qDebug() << "MainWindow: I/O device configurations restored successfully";
+
+    m_restoreIECRequestId =
+        m_ptrEmulatorController->request(
+            new IECSystemRestoreConfigurationsRequest(
+                m_ptrConfigurationManager->activeConfiguration()->iecDevices));
+
+    if (m_restoreIECRequestId == 0)
+    {
+        QMessageBox::critical(this, tr("IEC configuration error"),
+                              tr("Could not submit the IEC configuration restore request."));
+
+        QApplication::quit();
+    }
 }

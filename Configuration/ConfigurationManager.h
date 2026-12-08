@@ -8,6 +8,8 @@
 #include <QSharedPointer>
 
 #include "C64/IO/C64IODeviceConfiguration.h"
+#include "C64/IO/C64IODeviceRequest.h"
+#include "C64/IO/C64IODeviceResponse.h"
 
 #include "C64/IEC/IECRequest.h"
 #include "C64/IEC/IECResponse.h"
@@ -28,7 +30,10 @@ public:
     // Initialization
     bool initialize();
     bool save();
+
     bool setIODeviceConfigurations(const QList<QSharedPointer<C64IODeviceConfiguration>>& configurations);
+    void startIODeviceSynchronization(EmulatorController* ptrController);
+
     bool setIECConfigurations(const QList<QSharedPointer<IECDeviceConfiguration>>& configurations);
     void startIECSynchronization(EmulatorController* ptrController);
 
@@ -43,10 +48,14 @@ signals:
     void saveErrorChanged(bool bError);
 
 private slots:
+    void onIODeviceConfigurationsChanged();
+    void onIODeviceRequestDone(QSharedPointer<C64IODeviceResponse> response);
+
     void onIECSystemEventsChanged(IECSystemEventList events);
     void onIECRequestDone(QSharedPointer<IECResponse> response);
 
 private:
+    void requestIODeviceConfigurations();
     void requestIECConfigurations();
 
 private:
@@ -54,6 +63,12 @@ private:
     C64Configuration* m_ptrActiveConfiguration = nullptr;
 
     EmulatorController* m_ptrEmulatorController = nullptr;
+
+    C64IODeviceRequest::RequestId m_ioDeviceConfigurationRequestId = 0;
+    bool m_bIODeviceRefreshPending = false;
+    bool m_bIECSynchronizationStarted = false;
+    bool m_bIODeviceSynchronizationStarted = false;
+
     IECRequest::RequestId m_iecConfigurationRequestId = 0;
     bool m_bIECRefreshPending = false;
 

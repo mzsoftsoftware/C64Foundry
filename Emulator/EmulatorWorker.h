@@ -57,6 +57,7 @@ signals:
     // IO events
     void ioDeviceEventsChanged(EmulatorIODeviceEventList events);
     void ioDeviceRequestDone(QSharedPointer<C64IODeviceResponse> response);
+    void ioDeviceConfigurationsChanged();
 
     // IEC events
     void iecSystemEventsChanged(QList<QSharedPointer<IECSystemEvent>> events);

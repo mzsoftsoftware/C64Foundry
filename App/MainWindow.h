@@ -6,8 +6,12 @@
 #include "Emulator/EmulatorRequest.h"
 #include "Emulator/EmulatorResponse.h"
 
+#include "C64/IO/C64IODeviceRequest.h"
+#include "C64/IO/C64IODeviceResponse.h"
+
 #include "C64/IEC/IECRequest.h"
 #include "C64/IEC/IECResponse.h"
+
 #include "C64/VideoFrameSource.h"
 
 QT_BEGIN_NAMESPACE
@@ -33,6 +37,7 @@ public:
     bool initialize();
 
 private slots:
+    void onIODeviceConfigurationsRestored(QSharedPointer<C64IODeviceResponse> response);
     void onIECConfigurationsRestored(QSharedPointer<IECResponse> response);
     void onVideoFrameSourceReady(VideoFrameSource* ptrSource);
     void romSetLoaded(bool bLoaded);
@@ -60,5 +65,6 @@ private:
 
     VideoController* m_ptrVideoController = nullptr;
 
+    C64IODeviceRequest::RequestId m_restoreIODeviceRequestId = 0;
     IECRequest::RequestId m_restoreIECRequestId = 0;
 };
