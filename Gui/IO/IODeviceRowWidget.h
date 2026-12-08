@@ -28,6 +28,7 @@ public:
 
     Emulator::IODevice device() const;
     bool isEnabled() const;
+    bool isBusy() const { return m_bBusy; }
     const C64IODeviceConfiguration* configuration() const;
 
 signals:
@@ -35,7 +36,6 @@ signals:
     void enabledChanged(Emulator::IODevice device, bool enabled);
 
 protected:
-    bool isBusy() const                     { return m_bBusy; }
     void requestPowerChange(bool enabled);
 
     virtual void setOperationState(IECOperationStatusWidget::State state, const QString& message = QString()) = 0;
