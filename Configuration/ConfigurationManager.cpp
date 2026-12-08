@@ -6,6 +6,8 @@
 
 #include "Emulator/EmulatorController.h"
 #include "C64/IO/C64IODeviceConfigurationValidator.h"
+#include "C64/IO/C64IODeviceSystemRequest.h"
+#include "C64/IO/C64IODeviceSystemResponse.h"
 #include "C64/IEC/IECConfigurationValidator.h"
 #include "C64/IEC/IECSystemRequest.h"
 #include "C64/IEC/IECSystemResponse.h"
@@ -369,12 +371,12 @@ void ConfigurationManager::requestIODeviceConfigurations()
     }
 
     m_ioDeviceConfigurationRequestId =
-        m_ptrEmulatorController->request(new C64IODeviceGetConfigurationsRequest());
+        m_ptrEmulatorController->request(
+            new C64IODeviceGetConfigurationsRequest());
 
     if (m_ioDeviceConfigurationRequestId == 0)
     {
         qWarning() << "ConfigurationManager: could not request I/O device configurations";
-        m_bIODeviceRefreshPending = true;
     }
 }
 
