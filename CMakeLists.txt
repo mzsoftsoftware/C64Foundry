@@ -131,6 +131,11 @@ qt_add_executable(C64Foundry
 
     Gui/Video/VideoWindowWidget.h Gui/Video/VideoWindowWidget.cpp
 
+    Gui/IO/IODeviceManagerWidget.h Gui/IO/IODeviceManagerWidget.cpp Gui/IO/IODeviceManagerWidget.ui
+    Gui/IO/IODeviceRowWidget.h Gui/IO/IODeviceRowWidget.cpp
+    Gui/IO/FoundryControlRowWidget.h Gui/IO/FoundryControlRowWidget.cpp Gui/IO/FoundryControlRowWidget.ui
+    Gui/IO/GeoRAMRowWidget.h Gui/IO/GeoRAMRowWidget.cpp Gui/IO/GeoRAMRowWidget.ui
+
     Gui/IEC/IECDeviceManagerWidget.h Gui/IEC/IECDeviceManagerWidget.cpp Gui/IEC/IECDeviceManagerWidget.ui
     Gui/IEC/IECDeviceRowWidget.h Gui/IEC/IECDeviceRowWidget.cpp
     Gui/IEC/IECAsciiPrinterRowWidget.h Gui/IEC/IECAsciiPrinterRowWidget.cpp Gui/IEC/IECAsciiPrinterRowWidget.ui    
