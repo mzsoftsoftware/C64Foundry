@@ -157,41 +157,85 @@ void MainWindow::resetWindowLayout()
 {
     setUpdatesEnabled(false);
 
+    // All docks must be docked before rebuilding the layout.
+    ui->dockWidget_ProjectExplorer->setFloating(false);
+    ui->dockWidget_ProjectOutput->setFloating(false);
+
     ui->dockWidget_EmulatorControl->setFloating(false);
     ui->dockWidget_IECControl->setFloating(false);
     ui->dockWidget_IOControl->setFloating(false);
     ui->dockWidget_Video->setFloating(false);
+
     ui->dockWidget_VirtualKeyboard->setFloating(false);
     ui->dockWidget_PrinterOutput->setFloating(false);
 
-    // Control tab group
-    addDockWidget(Qt::TopDockWidgetArea, ui->dockWidget_EmulatorControl);
-    addDockWidget(Qt::TopDockWidgetArea, ui->dockWidget_IECControl);
-    addDockWidget(Qt::TopDockWidgetArea, ui->dockWidget_IOControl);
+    // Project Explorer on the left.
+    addDockWidget(Qt::LeftDockWidgetArea, ui->dockWidget_ProjectExplorer);
 
-    tabifyDockWidget(ui->dockWidget_EmulatorControl, ui->dockWidget_IECControl);
-    tabifyDockWidget(ui->dockWidget_EmulatorControl, ui->dockWidget_IOControl);
+    // Control tab group on the right.
+    addDockWidget(Qt::RightDockWidgetArea, ui->dockWidget_EmulatorControl);
 
-    // Video
-    addDockWidget(Qt::RightDockWidgetArea, ui->dockWidget_Video);
+    tabifyDockWidget(ui->dockWidget_EmulatorControl,
+                     ui->dockWidget_IECControl);
 
-    // Input / Output tab group
+    tabifyDockWidget(ui->dockWidget_EmulatorControl,
+                     ui->dockWidget_IOControl);
+
+    // Video below the control tab group.
+    splitDockWidget(ui->dockWidget_EmulatorControl,
+                    ui->dockWidget_Video,
+                    Qt::Vertical);
+
+    // Output area at the bottom.
+    addDockWidget(Qt::BottomDockWidgetArea, ui->dockWidget_ProjectOutput);
+
+    // Input / Output area at the bottom right.
     addDockWidget(Qt::BottomDockWidgetArea, ui->dockWidget_VirtualKeyboard);
-    addDockWidget(Qt::BottomDockWidgetArea, ui->dockWidget_PrinterOutput);
 
-    tabifyDockWidget(ui->dockWidget_VirtualKeyboard, ui->dockWidget_PrinterOutput);
+    splitDockWidget(ui->dockWidget_ProjectOutput,
+                    ui->dockWidget_VirtualKeyboard,
+                    Qt::Horizontal);
 
-    // Show all dock widgets
+    tabifyDockWidget(ui->dockWidget_VirtualKeyboard,
+                     ui->dockWidget_PrinterOutput);
+
+    // Show all dock widgets.
+    ui->dockWidget_ProjectExplorer->show();
+    ui->dockWidget_ProjectOutput->show();
+
     ui->dockWidget_EmulatorControl->show();
     ui->dockWidget_IECControl->show();
     ui->dockWidget_IOControl->show();
     ui->dockWidget_Video->show();
+
     ui->dockWidget_VirtualKeyboard->show();
     ui->dockWidget_PrinterOutput->show();
 
-    // Select the initial tabs
+    // Select the initial tabs.
     ui->dockWidget_EmulatorControl->raise();
     ui->dockWidget_VirtualKeyboard->raise();
+
+    // Initial horizontal proportions of the bottom area.
+    QList<QDockWidget*> bottomDocks;
+    bottomDocks.append(ui->dockWidget_ProjectOutput);
+    bottomDocks.append(ui->dockWidget_VirtualKeyboard);
+
+    QList<int> bottomSizes;
+    bottomSizes.append(600);
+    bottomSizes.append(200);
+
+    resizeDocks(bottomDocks, bottomSizes, Qt::Horizontal);
+
+    // Initial vertical proportions of the right area.
+    QList<QDockWidget*> rightDocks;
+    rightDocks.append(ui->dockWidget_EmulatorControl);
+    rightDocks.append(ui->dockWidget_Video);
+
+    QList<int> rightSizes;
+    rightSizes.append(250);
+    rightSizes.append(350);
+
+    resizeDocks(rightDocks, rightSizes, Qt::Vertical);
 
     setUpdatesEnabled(true);
     update();
