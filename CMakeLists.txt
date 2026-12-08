@@ -44,6 +44,11 @@ add_library(C64FoundryCore STATIC
     C64/Bus/C64Bus.h C64/Bus/C64Bus.cpp
 
     C64/IO/C64IODevice.h
+    C64/IO/C64IODeviceResponse.h
+    C64/IO/C64IODeviceRequest.h
+    C64/IO/C64IODeviceSystemRequest.h C64/IO/C64IODeviceSystemRequest.cpp
+    C64/IO/C64IODeviceSystemResponse.h
+    C64/IO/C64IODeviceSystem.h C64/IO/C64IODeviceSystem.cpp
     C64/IO/C64IODeviceConfiguration.h C64/IO/C64IODeviceConfiguration.cpp
     C64/IO/C64IODeviceConfigurationValidator.h C64/IO/C64IODeviceConfigurationValidator.cpp
     C64/IO/C64IODeviceManager.h C64/IO/C64IODeviceManager.cpp
