@@ -202,8 +202,6 @@ bool C64IODeviceSystem::restoreConfigurations(const QList<ConfigurationPtr>& con
 
     if (m_ptrGeoRAM != nullptr)
     {
-        GeoRAM* ptrGeoRAM = static_cast<GeoRAM*>(m_ptrGeoRAM);
-
         if (geoRAMWasRegistered && m_ptrGeoRAM->sizeKB() != ptrGeoRAMConfiguration->sizeKB())
             return false;
 
@@ -213,7 +211,6 @@ bool C64IODeviceSystem::restoreConfigurations(const QList<ConfigurationPtr>& con
                 return false;
         }
     }
-
     if (foundryControlWasRegistered != foundryControlEnabled)
     {
         if (!applyDeviceState(Emulator::IODevice::FoundryControl, foundryControlEnabled))
@@ -233,7 +230,7 @@ bool C64IODeviceSystem::restoreConfigurations(const QList<ConfigurationPtr>& con
                 applyDeviceState(Emulator::IODevice::FoundryControl, foundryControlWasRegistered);
 
             if (previousGeoRAMSize != 0)
-                static_cast<GeoRAM*>(m_ptrGeoRAM)->setSizeKB(previousGeoRAMSize);
+                m_ptrGeoRAM->setSizeKB(previousGeoRAMSize);
 
             return false;
         }
