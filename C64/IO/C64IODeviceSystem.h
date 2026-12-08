@@ -10,8 +10,10 @@
 
 class C64Machine;
 class C64IODevice;
-class FoundryControl;
 class C64IODeviceRequest;
+
+class FoundryControl;
+class GeoRAM;
 
 
 class C64IODeviceSystem
@@ -19,7 +21,7 @@ class C64IODeviceSystem
 public:
     using ConfigurationPtr = QSharedPointer<C64IODeviceConfiguration>;
 
-    explicit C64IODeviceSystem(C64Machine* ptrMachine, FoundryControl* ptrFoundryControl, C64IODevice* ptrGeoRAM = nullptr);
+    explicit C64IODeviceSystem(C64Machine* ptrMachine, FoundryControl* ptrFoundryControl, GeoRAM* ptrGeoRAM = nullptr);
     ~C64IODeviceSystem() = default;
 
     C64IODeviceSystem(const C64IODeviceSystem&) = delete;
@@ -40,8 +42,9 @@ private:
 
 private:
     C64Machine* m_ptrMachine = nullptr;
+
     FoundryControl* m_ptrFoundryControl = nullptr;
-    C64IODevice* m_ptrGeoRAM = nullptr;
+    GeoRAM* m_ptrGeoRAM = nullptr;
 
     QList<ConfigurationPtr> m_configurations;
 };

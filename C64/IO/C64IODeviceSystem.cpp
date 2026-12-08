@@ -4,14 +4,17 @@
 #include "C64IODevice.h"
 #include "C64IODeviceManager.h"
 #include "C64IODeviceConfigurationValidator.h"
-#include "FoundryControl.h"
-#include "FoundryControlConfiguration.h"
-#include "GeoRAMConfiguration.h"
 #include "C64IODeviceRequest.h"
 #include "C64IODeviceSystemRequest.h"
 
+#include "FoundryControl.h"
+#include "FoundryControlConfiguration.h"
 
-C64IODeviceSystem::C64IODeviceSystem(C64Machine* ptrMachine, FoundryControl* ptrFoundryControl, C64IODevice* ptrGeoRAM)
+#include "GeoRAM.h"
+#include "GeoRAMConfiguration.h"
+
+
+C64IODeviceSystem::C64IODeviceSystem(C64Machine* ptrMachine, FoundryControl* ptrFoundryControl, GeoRAM* ptrGeoRAM)
     : m_ptrMachine(ptrMachine)
     , m_ptrFoundryControl(ptrFoundryControl)
     , m_ptrGeoRAM(ptrGeoRAM)
@@ -19,7 +22,6 @@ C64IODeviceSystem::C64IODeviceSystem(C64Machine* ptrMachine, FoundryControl* ptr
     m_configurations.append(ConfigurationPtr(new FoundryControlConfiguration()));
     m_configurations.append(ConfigurationPtr(new GeoRAMConfiguration()));
 }
-
 
 QList<C64IODeviceSystem::ConfigurationPtr> C64IODeviceSystem::configurations() const
 {
@@ -170,27 +172,22 @@ bool C64IODeviceSystem::restoreConfigurations(const QList<ConfigurationPtr>& con
     if (!C64IODeviceConfigurationValidator::validate(stagedConfigurations, &errors))
         return false;
 
-    bool hasFoundryControl = false;
-    bool hasGeoRAM = false;
-    bool foundryControlEnabled = false;
-    bool geoRAMEnabled = false;
+    const FoundryControlConfiguration* ptrFoundryConfiguration = nullptr;
+    const GeoRAMConfiguration* ptrGeoRAMConfiguration = nullptr;
 
     for (const ConfigurationPtr& ptrConfiguration : stagedConfigurations)
     {
         if (ptrConfiguration->type() == C64IODeviceType::FoundryControl)
-        {
-            hasFoundryControl = true;
-            foundryControlEnabled = ptrConfiguration->enabled();
-        }
+            ptrFoundryConfiguration = dynamic_cast<const FoundryControlConfiguration*>(ptrConfiguration.data());
         else if (ptrConfiguration->type() == C64IODeviceType::GeoRAM)
-        {
-            hasGeoRAM = true;
-            geoRAMEnabled = ptrConfiguration->enabled();
-        }
+            ptrGeoRAMConfiguration = dynamic_cast<const GeoRAMConfiguration*>(ptrConfiguration.data());
     }
 
-    if (!hasFoundryControl || !hasGeoRAM)
+    if (ptrFoundryConfiguration == nullptr || ptrGeoRAMConfiguration == nullptr)
         return false;
+
+    const bool foundryControlEnabled = ptrFoundryConfiguration->enabled();
+    const bool geoRAMEnabled = ptrGeoRAMConfiguration->enabled();
 
     const bool foundryControlWasRegistered =
         m_ptrFoundryControl != nullptr &&
@@ -200,10 +197,32 @@ bool C64IODeviceSystem::restoreConfigurations(const QList<ConfigurationPtr>& con
         m_ptrGeoRAM != nullptr &&
         m_ptrMachine->isIODeviceRegistered(m_ptrGeoRAM);
 
+    const quint32 previousGeoRAMSize =
+        m_ptrGeoRAM != nullptr ? m_ptrGeoRAM->sizeKB() : 0;
+
+    if (m_ptrGeoRAM != nullptr)
+    {
+        GeoRAM* ptrGeoRAM = static_cast<GeoRAM*>(m_ptrGeoRAM);
+
+        if (geoRAMWasRegistered && m_ptrGeoRAM->sizeKB() != ptrGeoRAMConfiguration->sizeKB())
+            return false;
+
+        if (m_ptrGeoRAM->sizeKB() != ptrGeoRAMConfiguration->sizeKB())
+        {
+            if (!m_ptrGeoRAM->setSizeKB(ptrGeoRAMConfiguration->sizeKB()))
+                return false;
+        }
+    }
+
     if (foundryControlWasRegistered != foundryControlEnabled)
     {
         if (!applyDeviceState(Emulator::IODevice::FoundryControl, foundryControlEnabled))
+        {
+            if (m_ptrGeoRAM != nullptr && previousGeoRAMSize != 0)
+                m_ptrGeoRAM->setSizeKB(previousGeoRAMSize);
+
             return false;
+        }
     }
 
     if (m_ptrGeoRAM != nullptr && geoRAMWasRegistered != geoRAMEnabled)
@@ -213,19 +232,17 @@ bool C64IODeviceSystem::restoreConfigurations(const QList<ConfigurationPtr>& con
             if (foundryControlWasRegistered != foundryControlEnabled)
                 applyDeviceState(Emulator::IODevice::FoundryControl, foundryControlWasRegistered);
 
+            if (previousGeoRAMSize != 0)
+                static_cast<GeoRAM*>(m_ptrGeoRAM)->setSizeKB(previousGeoRAMSize);
+
             return false;
         }
     }
 
-    //
-    // GeoRAM is not yet implemented. Its configuration, including its
-    // enabled state, is deliberately retained without runtime registration.
-    //
     m_configurations.swap(stagedConfigurations);
 
     return true;
 }
-
 
 C64IODeviceResponse::Result C64IODeviceSystem::processRequest(const C64IODeviceRequest& request, C64IODeviceResponse& response)
 {
@@ -250,16 +267,27 @@ C64IODeviceResponse::Result C64IODeviceSystem::processRequest(const C64IODeviceR
 C64IODeviceResponse::Result C64IODeviceSystem::setConfiguration(
     const C64IODeviceConfiguration& configuration)
 {
-    ConfigurationPtr ptrCurrentConfiguration =
-        this->configuration(
-            configuration.type() == C64IODeviceType::FoundryControl
-                ? Emulator::IODevice::FoundryControl
-                : Emulator::IODevice::GeoRAM);
+    Emulator::IODevice deviceType;
+
+    switch (configuration.type())
+    {
+    case C64IODeviceType::FoundryControl:
+        deviceType = Emulator::IODevice::FoundryControl;
+        break;
+
+    case C64IODeviceType::GeoRAM:
+        deviceType = Emulator::IODevice::GeoRAM;
+        break;
+
+    default:
+        return C64IODeviceResponse::Result::InvalidParameter;
+    }
+
+    ConfigurationPtr ptrCurrentConfiguration = this->configuration(deviceType);
 
     if (ptrCurrentConfiguration.isNull())
         return C64IODeviceResponse::Result::InvalidParameter;
 
-    // Einstellungen dürfen nur geändert werden, wenn das Gerät ausgeschaltet ist.
     if (ptrCurrentConfiguration->enabled())
         return C64IODeviceResponse::Result::Failed;
 
@@ -267,6 +295,9 @@ C64IODeviceResponse::Result C64IODeviceSystem::setConfiguration(
 
     if (ptrNewConfiguration.isNull())
         return C64IODeviceResponse::Result::Failed;
+
+    if (ptrNewConfiguration->enabled())
+        return C64IODeviceResponse::Result::InvalidParameter;
 
     QList<ConfigurationPtr> stagedConfigurations;
 
@@ -292,16 +323,24 @@ C64IODeviceResponse::Result C64IODeviceSystem::setConfiguration(
     if (!configurationReplaced)
         return C64IODeviceResponse::Result::InvalidParameter;
 
-    // Die Geräteeinstellung darf den Aktivierungszustand nicht verändern.
-    if (ptrNewConfiguration->enabled())
-        return C64IODeviceResponse::Result::InvalidParameter;
-
     QStringList errors;
 
-    if (!C64IODeviceConfigurationValidator::validate(
-            stagedConfigurations, &errors))
-    {
+    if (!C64IODeviceConfigurationValidator::validate(stagedConfigurations, &errors))
         return C64IODeviceResponse::Result::InvalidParameter;
+
+    if (configuration.type() == C64IODeviceType::GeoRAM && m_ptrGeoRAM != nullptr)
+    {
+        const GeoRAMConfiguration* ptrGeoRAMConfiguration =
+            dynamic_cast<const GeoRAMConfiguration*>(ptrNewConfiguration.data());
+
+        if (ptrGeoRAMConfiguration == nullptr)
+            return C64IODeviceResponse::Result::InvalidParameter;
+
+        if (m_ptrGeoRAM->sizeKB() != ptrGeoRAMConfiguration->sizeKB())
+        {
+            if (!m_ptrGeoRAM->setSizeKB(ptrGeoRAMConfiguration->sizeKB()))
+                return C64IODeviceResponse::Result::InvalidParameter;
+        }
     }
 
     m_configurations.swap(stagedConfigurations);

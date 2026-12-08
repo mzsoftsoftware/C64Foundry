@@ -22,6 +22,7 @@ class IECSystem;
 class IECDeviceFactory;
 class EmulationScheduler;
 class FoundryControl;
+class GeoRAM;
 
 class C64IODeviceSystem;
 class IECRequest;
@@ -99,6 +100,7 @@ private:
 
     C64IODeviceSystem* m_ptrIODeviceSystem = nullptr;
     FoundryControl* m_ptrFoundryControl = nullptr;
+    GeoRAM* m_ptrGeoRAM = nullptr;
 
     IECDeviceFactory* m_ptrIECDeviceFactory = nullptr;
     IECSystem* m_ptrIECSystem = nullptr;

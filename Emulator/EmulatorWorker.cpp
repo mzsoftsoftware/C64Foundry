@@ -14,6 +14,7 @@
 #include "C64/IO/C64IODeviceSystem.h"
 #include "C64/IO/C64IODeviceSystemRequest.h"
 #include "C64/IO/FoundryControl.h"
+#include "C64/IO/GeoRAM.h"
 
 #include "C64/IEC/IECDeviceFactory.h"
 #include "C64/IEC/IECSystem.h"
@@ -35,8 +36,14 @@ EmulatorWorker::EmulatorWorker(QObject* parent)
     qRegisterMetaType<IECDeviceEventList>("IECDeviceEventList");
 
     m_ptrMachine = new C64Machine();
+
     m_ptrFoundryControl = new FoundryControl();
-    m_ptrIODeviceSystem = new C64IODeviceSystem(m_ptrMachine, m_ptrFoundryControl);
+    m_ptrGeoRAM = new GeoRAM();
+
+    m_ptrIODeviceSystem = new C64IODeviceSystem(
+        m_ptrMachine,
+        m_ptrFoundryControl,
+        m_ptrGeoRAM);
 
     m_ptrIECDeviceFactory = new IECDeviceFactory();
     m_ptrIECSystem = new IECSystem(m_ptrMachine, m_ptrIECDeviceFactory);
@@ -44,7 +51,6 @@ EmulatorWorker::EmulatorWorker(QObject* parent)
 
     qDebug() << "EmulatorWorker: created";
 }
-
 
 EmulatorWorker::~EmulatorWorker()
 {
@@ -62,14 +68,20 @@ EmulatorWorker::~EmulatorWorker()
     delete m_ptrIODeviceSystem;
     m_ptrIODeviceSystem = nullptr;
 
-    if (m_ptrFoundryControl != nullptr && m_ptrMachine != nullptr)
+    if (m_ptrMachine != nullptr)
     {
-        if (m_ptrMachine->isIODeviceRegistered(m_ptrFoundryControl))
+        if (m_ptrGeoRAM != nullptr && m_ptrMachine->isIODeviceRegistered(m_ptrGeoRAM))
+            m_ptrMachine->unregisterIODevice(m_ptrGeoRAM);
+
+        if (m_ptrFoundryControl != nullptr && m_ptrMachine->isIODeviceRegistered(m_ptrFoundryControl))
             m_ptrMachine->unregisterIODevice(m_ptrFoundryControl);
     }
 
     delete m_ptrMachine;
     m_ptrMachine = nullptr;
+
+    delete m_ptrGeoRAM;
+    m_ptrGeoRAM = nullptr;
 
     delete m_ptrFoundryControl;
     m_ptrFoundryControl = nullptr;
@@ -639,6 +651,10 @@ void EmulatorWorker::forwardIODeviceEvents()
         {
             event.device = Emulator::IODevice::FoundryControl;
         }
+        else if (activityEvent.ptrDevice == m_ptrGeoRAM)
+        {
+            event.device = Emulator::IODevice::GeoRAM;
+        }
         else
         {
             continue;
@@ -662,7 +678,6 @@ void EmulatorWorker::forwardIODeviceEvents()
     if (!events.isEmpty())
         emit ioDeviceEventsChanged(events);
 }
-
 
 void EmulatorWorker::request(C64IODeviceRequest* ptrRequest)
 {
