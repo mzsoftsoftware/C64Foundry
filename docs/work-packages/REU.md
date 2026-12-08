@@ -1,28 +1,20 @@
 # Work Package: REU
 
-**Status:** Planned  
-**Priority:** High  
-**Dependencies:** C64 I/O System
+**Status:** Deferred  
+**Reason:** No current software requirement  
+**Dependency:** C64 I/O System (implemented)
 
-## 1. Goal
+## Current decision
 
-Implement a Commodore 64 RAM Expansion Unit (REU) compatible with established C64 hardware behaviour.
+The REU is intentionally postponed. The current project focus is reliable execution of real C64 software and compatibility improvements to the existing CPU, memory, VIC-II and CIA implementations.
 
-The REU must support up to 16 MB of expansion memory.
+No REU implementation is currently planned until a concrete C64 program or workflow requires it.
 
-## 2. Supported Memory
+## Earlier address proposal
 
-Maximum memory size:
+The following register area was discussed as a possible starting point:
 
-- 16 MB
-
-The available configuration sizes must be defined before implementation.
-
-## 3. Register Mapping
-
-The initial register mapping is:
-
-| Address | Register |
+| Address | Proposed function |
 |---|---|
 | `$DF00` | Status |
 | `$DF01` | Command |
@@ -32,68 +24,15 @@ The initial register mapping is:
 | `$DF09` | Interrupt mask |
 | `$DF0A` | Address control |
 
-The exact register decoding, including hardware-specific mirrors, must be verified against the selected REU compatibility target.
+This is a historical proposal only. The addresses are not currently registered by an REU device, and the final compatibility target and register decoding have not been selected.
 
-All decoded addresses must be registered with the central C64 I/O system.
+## Decisions intentionally left open
 
-## 4. Required Functionality
+- Supported REU memory sizes.
+- Exact hardware compatibility target and register mirrors.
+- DMA integration and CPU/bus arbitration.
+- Interrupt and transfer-mode behavior.
+- Configuration and persistence requirements.
+- Acceptance tests and representative software.
 
-- REU memory access.
-- C64 address registers.
-- REU address registers.
-- Transfer length.
-- Command register.
-- Status register.
-- Interrupt mask.
-- Address control.
-- DMA transfers between C64 memory and REU memory.
-- Supported transfer modes and special cases.
-
-## 5. DMA Integration
-
-DMA must be integrated into the existing C64 CPU and memory architecture.
-
-The implementation must account for:
-
-- CPU and DMA memory access.
-- Correct transfer direction.
-- Address incrementing.
-- Transfer length handling.
-- Register state after transfer.
-- Interrupt and status behaviour.
-- CPU synchronisation during DMA.
-
-The implementation must preserve existing C64 memory and CPU behaviour.
-
-## 6. Configuration
-
-The REU memory size must be configurable up to 16 MB.
-
-Changing the configuration must follow the C64 I/O registration and reset rules.
-
-## 7. Simultaneous Operation
-
-The REU must operate simultaneously with:
-
-- FoundryControl
-- GeoRAM
-
-The REU must not automatically disable or replace another expansion.
-
-## 8. Non-Goals
-
-- GeoRAM functionality.
-- IEC functionality.
-- FoundryControl functionality.
-- Physical cartridge electronics beyond the required emulation behaviour.
-
-## 9. Acceptance Criteria
-
-- REU memory is available in the configured size.
-- Register behaviour matches the selected REU compatibility target.
-- DMA transfers work in both directions.
-- Transfer lengths and address updates are correct.
-- Status and interrupt behaviour work correctly.
-- The REU can operate simultaneously with GeoRAM and FoundryControl.
-- Existing C64 functionality remains unchanged.
-
+When REU work becomes necessary, create a new implementation work package based on the then-current C64 memory and bus architecture. Do not treat this document as a finalized hardware specification.

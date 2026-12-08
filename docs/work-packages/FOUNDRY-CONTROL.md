@@ -1,30 +1,15 @@
 # Work Package: FoundryControl
 
-**Status:** Planned  
-**Priority:** High  
-**Dependencies:** C64 I/O System
+**Status:** Completed for the currently agreed scope  
+**Deferred:** Command execution  
+**Address range:** `$DF10–$DF1F`  
+**Current architecture:** [C64 I/O System](C64-IO-SYSTEM.md)
 
-## 1. Goal
+## Implemented scope
 
-Implement a Foundry-specific C64 I/O device that allows C64 programs to interact with the emulator and selected host functionality.
+FoundryControl is a Foundry-specific memory-mapped C64 I/O device. It is owned by `EmulatorWorker` and is registered only when enabled through the I/O-device GUI.
 
-FoundryControl is an interface between a running C64 program and the outside world.
-
-It is not a debugger and not a general-purpose GUI control interface.
-
-## 2. I/O Address Range
-
-FoundryControl uses:
-
-`$DF10–$DF1F`
-
-The complete address range is reserved for FoundryControl.
-
-## 3. Speed Register
-
-The speed register is directly readable and writable.
-
-Writing a value changes the emulator speed. Reading the register returns the currently selected value.
+The directly readable/writable speed register at `$DF10` is functional. It supports:
 
 | Value | Speed |
 |---|---:|
@@ -44,127 +29,38 @@ Writing a value changes the emulator speed. Reading the register returns the cur
 | `$0E` | 13× |
 | `$0F` | WARP |
 
-All values from `$01` through `$0F` are assigned.
+Writes with values outside `$01–$0F` are ignored by the device. Changes made by a C64 program are detected by the worker and reflected in the emulator speed state and GUI.
 
-`$0F` means unlimited emulation speed, limited only by available host performance.
+## Register allocation
 
-Invalid values must be handled deterministically and must not leave the emulator in an undefined state.
+| Address | Function | Current behavior |
+|---|---|---|
+| `$DF10` | Speed | Functional read/write |
+| `$DF11` | Command | Stores the last written value; does not execute commands |
+| `$DF12` | Status | Reset state is READY; no command engine |
+| `$DF13–$DF17` | Parameters | Passive storage |
+| `$DF18–$DF1F` | Results | Readable storage; writes ignored |
 
-The upper nibble remains reserved for future extensions.
+The command/status/parameter/result register allocation is a compatibility reservation, not an implemented command protocol.
 
-## 4. Command Interface
+## Reserved command IDs
 
-Functions other than direct speed control use a common command interface.
+The following IDs remain reserved for a future command implementation:
 
-The protocol follows this sequence:
+| ID | Intended command |
+|---|---|
+| `$00` | Device identification and protocol version |
+| `$01` | Query IEC device by address |
+| `$02` | Query host date and time |
 
-1. Write all command parameters into the parameter registers.
-2. Write the command ID into the command register.
-3. The command is started by writing the command register.
-4. Read the status register until the command has completed.
-5. Read the result registers.
+Command execution, BUSY/DONE/ERROR transitions and result generation are intentionally deferred. Existing IDs and meanings must remain stable if the protocol is implemented later.
 
-The interface must support multiple parameter bytes and multiple result bytes.
+## Non-goals
 
-The exact register allocation and bit definitions must be documented before implementation.
-
-## 5. Status
-
-The command interface must distinguish at least:
-
-- Ready
-- Busy
-- Done
-- Error
-
-Unknown commands and invalid parameters must produce a defined error result.
-
-The result buffer must contain the response associated with the completed command.
-
-## 6. Device Identification and Version
-
-FoundryControl must provide:
-
-- Device identification.
-- Protocol version.
-
-C64 programs must be able to determine whether FoundryControl is available and which protocol version it supports.
-
-Existing command IDs and their meanings must never be changed incompatibly.
-
-## 7. Commands for Version 1.0
-
-### 7.1 Query IEC Device
-
-The C64 program supplies an IEC address.
-
-The response must contain:
-
-- Whether a device exists at this address.
-- The device type.
-- Whether the device is active or inactive.
-
-A device that exists but is switched off must be distinguishable from an address without a device.
-
-A device list is not required. Programs can query the relevant IEC addresses in a loop.
-
-The device type identifiers must be documented and remain stable.
-
-### 7.2 Query Host Date and Time
-
-Provide the current host date and time.
-
-The response contains:
-
-- Year
-- Month
-- Day
-- Hour
-- Minute
-- Second
-
-Values are transferred in binary form.
-
-All fields must belong to the same time snapshot.
-
-The year representation and time zone behaviour must be defined before implementation.
-
-## 8. Future Extensions
-
-The interface must leave room for additional commands.
-
-Potential future functionality may include:
-
-- Additional host information.
-- Further IEC-related queries.
-- Other controlled interactions with the emulator or host.
-
-New commands must use unused command IDs and must not change existing command behaviour.
-
-The parameter and result buffers must be large enough for reasonable future extensions.
-
-## 9. Explicit Non-Goals
-
-The following functions are not part of FoundryControl:
-
-- Pause and resume.
-- Debugger functionality.
-- Keyboard or input control.
+- Pause/resume or debugger control.
+- Keyboard/input control.
 - Direct disk image insertion or ejection.
 - Direct GUI manipulation.
+- IEC command execution inside FoundryControl; disk operations remain the responsibility of FoundryDrive.
 
-Disk operations belong to FoundryDrive and may be extended through its IEC command channel 15.
-
-## 10. Acceptance Criteria
-
-- FoundryControl registers successfully with the C64 I/O system.
-- Its complete address range is registered.
-- Speed can be written and read.
-- All speed values `$01–$0F` work as specified.
-- WARP can be enabled and read back.
-- Device identification and protocol version are readable.
-- IEC device queries return existence, type and active state.
-- Host date and time can be queried.
-- Command status and errors work reliably.
-- FoundryControl can operate alongside GeoRAM and REU.
-
+This work package is complete for the currently agreed speed-control scope. The deferred command interface is not a blocker for current emulator development.

@@ -1,41 +1,62 @@
 # C64Foundry
 
-C64Foundry is a Qt 6 / C++ Commodore 64 emulator for Linux. The project aims to provide a practical environment for running C64 software and, over time, developing and debugging it.
+C64Foundry is a Qt 6 / C++ Commodore 64 emulator for Linux. The long-term goal is an integrated C64 development environment, but the current priority is reliable execution of real C64 software and improving hardware compatibility from reproducible findings.
 
-The application combines emulated C64 hardware, host input and output, configurable peripherals and a Qt-based user interface.
+The application combines emulated C64 hardware, a threaded execution environment, host input/output, configurable peripherals and a Qt-based user interface.
 
-## Current status
+## Current implementation
 
-C64Foundry is under active development. It is not yet a complete or cycle-exact Commodore 64 emulator.
+The repository currently includes:
 
-Implemented foundations include:
-
-- MOS 6510 CPU emulation and C64 memory handling.
-- Initial CIA and VIC-II implementations.
+- MOS 6510 CPU emulation with documented and numerous undocumented NMOS 6502 instructions.
+- C64 memory mapping with RAM, BASIC/KERNAL/character ROM and Color RAM.
+- Initial VIC-II implementation with raster timing, video memory access and frame output.
+- CIA1/CIA2 implementation with ports, timers, TOD, interrupts and serial-port functionality.
 - Physical and virtual keyboard input.
-- A threaded emulator runtime and dockable Qt interface.
-- Persistent application and machine configuration.
-- A generic IEC device architecture.
-- An ASCII printer device.
-- A D64-based Foundry Drive with directory and file operations.
+- Threaded emulator runtime with a central emulation scheduler.
+- Persistent application, machine, ROM-set, keyboard, IEC and I/O-device configuration.
+- Generic IEC bus, protocol, device factory and device-management architecture.
+- ASCII printer device.
+- D64-based Foundry Drive with file, directory, sector and DOS operations.
+- Central C64 I/O-device registration with conflict detection and reset handling.
+- FoundryControl speed register.
+- Configurable GeoRAM with 512 KB, 1 MB, 2 MB and 4 MB sizes.
+- Dockable Qt Widgets interface for emulator control, video, keyboard, IEC devices and C64 I/O devices.
 
-### Foundry Drive
+C64Foundry is under active development. It is not a complete or cycle-exact Commodore 64 emulator. In particular, SID audio and several VIC-II/CIA compatibility details remain incomplete.
 
-The Foundry Drive provides a practical D64-based disk drive implementation through the C64 IEC interface.
+## Foundry Drive
 
-The implemented functionality includes:
+The Foundry Drive provides a practical D64-based disk-drive implementation through the C64 IEC interface.
 
-- D64 image insertion, ejection and persistence.
-- Disk validation and formatting.
-- Directory loading and PRG file loading.
-- File saving and replacement.
-- DOS status and error reporting.
-- BAM and directory management, including directory expansion.
-- Sector read and write operations.
-- The implemented DOS commands, including `SCRATCH`, `RENAME`, `NEW` and `COPY`.
-- Wildcard filename matching for supported operations.
+The implemented scope includes:
 
-The target is standard D64 and DOS functionality. Emulation of the physical 1541 CPU, VIA chips, GCR encoding, rotational timing and copy protection is not part of this target.
+- D64 image insertion, ejection, validation and persistence.
+- Sector reading and writing.
+- Directory generation and directory-chain expansion.
+- BAM allocation and release.
+- PRG file loading, saving and replacement.
+- File deletion, rename and copy.
+- Disk formatting and validation.
+- DOS status and error-channel handling.
+- Block and buffer operations.
+- Wildcard filename matching using `*` and `?` where supported.
+
+The target is standard D64 and the agreed DOS functionality. Physical 1541 CPU/VIA emulation, GCR formats, rotational timing and copy protection are outside the current target.
+
+## Expansion devices
+
+**FoundryControl** currently provides the directly readable/writable speed register, including WARP mode. Its command-register interface is reserved for later extensions; command execution is not implemented.
+
+**GeoRAM** supports 512 KB, 1 MB, 2 MB and 4 MB configurations. It can be enabled and configured through the I/O device dock. Changing its size clears the expansion memory and resets the running C64.
+
+The REU is intentionally deferred until a concrete software requirement exists.
+
+## Tests
+
+The repository contains Qt Test targets for the MOS6510, MOS6526, C64 bus, C64 memory, C64 machine, VIC-II and IEC bus. The MOS6510 target includes instruction-level tests and the active Klaus Dormann functional test.
+
+Seddon and Blargg test harnesses are present in the source tree but are currently disabled in the MOS6510 test runner. These CPU-focused tests do not replace validation with complete C64 programs.
 
 ## Platform
 
@@ -51,17 +72,10 @@ The currently supported host environment is Linux with Wayland. Other platforms 
 - [Roadmap](ROADMAP.md)
 - [TODO list](TODO.md)
 
-## Development
+## Project goal
 
-C64Foundry is developed incrementally. Architecture and implementation decisions are documented before larger changes are made. The repository is the source of truth for the current implementation.
-
-See [Development Workflow](docs/DEVELOPMENT.md) for the collaboration model, coding conventions and implementation process.
-
-## Project goals
-
-The longer-term goal is to evolve C64Foundry into an integrated C64 development environment:
+The longer-term goal is to provide an integrated C64 development workflow:
 
 **Edit → Build → Run → Inspect → Debug**
 
-The emulator core, hardware compatibility and development tools will be extended according to concrete software requirements and implementation priorities.
-
+Development is incremental. The repository is the source of truth for the current implementation; planned and deferred functionality is identified separately in the documentation.

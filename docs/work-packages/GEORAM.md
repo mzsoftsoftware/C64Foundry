@@ -1,94 +1,56 @@
-# Work Package: GeoRAM / NeoRAM
+# Work Package: GeoRAM
 
-**Status:** Planned  
-**Priority:** High  
-**Dependencies:** C64 I/O System
+**Status:** Completed  
+**Result:** Implemented, integrated and manually memory-tested  
+**Current architecture:** [C64 I/O System](C64-IO-SYSTEM.md)
 
-## 1. Goal
+## Supported configurations
 
-Implement a GeoRAM-compatible memory expansion for C64Foundry.
-
-The implementation must support multiple memory sizes and the hardware-specific I/O decoding.
-
-## 2. Supported Sizes
-
-The following configurations are required:
+GeoRAM supports:
 
 - 512 KB
 - 1 MB
 - 2 MB
 - 4 MB
 
-The selected size must be configurable.
+The selected size is stored in the C64 I/O-device configuration and can be changed through the I/O device GUI.
 
-## 3. Address Mapping
+## Address decoding
 
-The initial address planning is:
-
-| Address | Purpose |
+| Address | Function |
 |---|---|
 | `$DE00–$DEFF` | 256-byte memory window |
-| `$DF80–$DFFF` | Control register decoding |
+| `$DF80–$DFFF` | Mirrored page/block register area |
 
-The exact decoding must be verified against the selected GeoRAM/NeoRAM hardware compatibility target.
+The register area is fully registered so all decoded mirrors are protected against address conflicts.
 
-All address mirrors and partially decoded addresses must be included in the I/O registration.
+- Even addresses select the page; the stored page value is masked to six bits.
+- Odd addresses select the 16 KB block.
+- `$DFFE` is the nominal page-register address.
+- `$DFFF` is the nominal block-register address.
+- Reads from the register area return `$FF`.
 
-The device must not register only the nominal register addresses if the real hardware responds to a larger address range.
+The selected block/page and the low byte of the CPU address determine the 256-byte window offset.
 
-## 4. Memory Behaviour
+## Reset and configuration behavior
 
-The implementation must provide:
+- `initialize()` and `reset()` clear the page and block registers.
+- Normal reset does not clear GeoRAM contents.
+- Changing the configured memory size reallocates and clears the GeoRAM memory and resets its registers.
+- A size change while the C64 is powered on triggers a machine soft reset.
+- A size change while powered off is applied immediately; the next power-on initializes the device registers for the configured size.
 
-- A 256-byte memory window.
-- Page selection.
-- Bank selection.
-- Correct memory addressing for all supported sizes.
-- Correct read and write behaviour.
-- Hardware-compatible register behaviour.
+The settings dialog is available whether GeoRAM is enabled or disabled. A size change preserves the current enabled state.
 
-The exact bit layout for page and bank selection must be documented before implementation.
+## GUI and activity
 
-## 5. Configuration
+GeoRAM is disabled by default and is activated through the I/O device dock. Its row displays read, write and page/block-register activity. The settings dialog exposes the supported memory sizes.
 
-The user must be able to select one of the supported memory sizes.
+## Non-goals
 
-Changing the configured size must follow the C64 I/O device registration and reset rules.
-
-The selected size must be reflected consistently in the available memory and register decoding.
-
-## 6. Compatibility
-
-The implementation must define a clear compatibility target.
-
-GeoRAM and NeoRAM variants must not be mixed without documenting their differences.
-
-The selected behaviour must be checked against hardware documentation and established emulator implementations.
-
-## 7. Simultaneous Operation
-
-GeoRAM must be usable at the same time as:
-
-- FoundryControl
-- REU
-
-GeoRAM must register its complete decoded address set with the central C64 I/O system.
-
-If registration fails because of an address conflict, the device must not become partially active.
-
-## 8. Non-Goals
-
-- REU functionality.
+- REU functionality or DMA.
 - IEC functionality.
-- FoundryControl functionality.
-- General-purpose memory expansion framework.
+- NeoRAM-specific behavior beyond the agreed GeoRAM compatibility target.
+- A general-purpose expansion-device plugin framework.
 
-## 9. Acceptance Criteria
-
-- All four memory sizes are supported.
-- Page and bank selection work correctly.
-- Register mirrors match the selected compatibility target.
-- Memory reads and writes work correctly.
-- Configuration changes follow the registration and reset rules.
-- GeoRAM can operate simultaneously with FoundryControl and REU.
-
+The implementation and initial memory access have been manually checked. No separate GeoRAM test suite is currently part of the project.
