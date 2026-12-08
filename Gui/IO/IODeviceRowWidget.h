@@ -23,6 +23,8 @@ public:
     void handleResponse(QSharedPointer<C64IODeviceResponse> response);
     void setRequestId(C64IODeviceRequest::RequestId requestId);
     void requestSubmissionFailed();
+    void setBusy(bool busy);
+    void setOperationStatus(IECOperationStatusWidget::State state, const QString& message = QString());
 
     Emulator::IODevice device() const;
     bool isEnabled() const;

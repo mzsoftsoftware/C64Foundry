@@ -179,3 +179,16 @@ QString IODeviceRowWidget::resultMessage(C64IODeviceResponse::Result result) con
 
     return tr("Unknown I/O device error");
 }
+
+void IODeviceRowWidget::setBusy(bool busy)
+{
+    m_bBusy = busy;
+    setControlsEnabled(!m_bBusy);
+}
+
+
+void IODeviceRowWidget::setOperationStatus(
+    IECOperationStatusWidget::State state, const QString& message)
+{
+    setOperationState(state, message);
+}

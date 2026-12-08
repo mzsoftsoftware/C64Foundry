@@ -16,6 +16,7 @@
 #include "IODeviceRowWidget.h"
 #include "FoundryControlRowWidget.h"
 #include "GeoRAMRowWidget.h"
+#include "GeoRAMSettingsDialog.h"
 
 
 IODeviceManagerWidget::IODeviceManagerWidget(QWidget* parent)
@@ -340,9 +341,58 @@ void IODeviceManagerWidget::updateConfiguration(
 
 void IODeviceManagerWidget::onGeoRAMSettingsRequested()
 {
-    emit geoRAMSettingsRequested();
-}
+    if (m_ptrController == nullptr)
+        return;
 
+    if (m_configurationChangeRequestId != 0)
+        return;
+
+    GeoRAMRowWidget* ptrRow =
+        dynamic_cast<GeoRAMRowWidget*>(findRow(Emulator::IODevice::GeoRAM));
+
+    if (ptrRow == nullptr || ptrRow->isEnabled() || ptrRow->isBusy())
+        return;
+
+    const C64IODeviceConfiguration* ptrConfiguration =
+        findConfiguration(C64IODeviceType::GeoRAM);
+
+    if (ptrConfiguration == nullptr)
+        return;
+
+    const GeoRAMConfiguration* ptrGeoRAMConfiguration =
+        dynamic_cast<const GeoRAMConfiguration*>(ptrConfiguration);
+
+    if (ptrGeoRAMConfiguration == nullptr)
+        return;
+
+    GeoRAMSettingsDialog dialog(this);
+    dialog.setConfiguration(*ptrGeoRAMConfiguration);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const GeoRAMConfiguration newConfiguration = dialog.configuration();
+
+    if (newConfiguration.sizeKB() == ptrGeoRAMConfiguration->sizeKB())
+        return;
+
+    ptrRow->setBusy(true);
+    ptrRow->setOperationStatus(IECOperationStatusWidget::State::Pending);
+
+    m_configurationChangeRequestId =
+        m_ptrController->request(
+            new C64IODeviceSetConfigurationRequest(newConfiguration));
+
+    if (m_configurationChangeRequestId == 0)
+    {
+        ptrRow->setBusy(false);
+        ptrRow->setOperationStatus(
+            IECOperationStatusWidget::State::Failed,
+            tr("Could not submit GeoRAM configuration request"));
+
+        return;
+    }
+}
 
 void IODeviceManagerWidget::onIODeviceRequestDone(
     QSharedPointer<C64IODeviceResponse> response)
@@ -369,6 +419,36 @@ void IODeviceManagerWidget::onIODeviceRequestDone(
         setConfigurations(ptrGetResponse->configurations());
 
         ui->widget_OperationStatus->setState(
+            IECOperationStatusWidget::State::Success);
+
+        return;
+    }
+    if (m_configurationChangeRequestId != 0 &&
+        response->requestId() == m_configurationChangeRequestId)
+    {
+        m_configurationChangeRequestId = 0;
+
+        GeoRAMRowWidget* ptrRow =
+            dynamic_cast<GeoRAMRowWidget*>(findRow(Emulator::IODevice::GeoRAM));
+
+        if (ptrRow == nullptr)
+            return;
+
+        ptrRow->setBusy(false);
+
+        const C64IODeviceSetConfigurationResponse* ptrSetResponse =
+            dynamic_cast<const C64IODeviceSetConfigurationResponse*>(response.data());
+
+        if (!response->success() || ptrSetResponse == nullptr)
+        {
+            ptrRow->setOperationStatus(
+                IECOperationStatusWidget::State::Failed,
+                tr("Could not apply GeoRAM settings"));
+
+            return;
+        }
+
+        ptrRow->setOperationStatus(
             IECOperationStatusWidget::State::Success);
 
         return;

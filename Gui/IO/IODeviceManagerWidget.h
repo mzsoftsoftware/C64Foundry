@@ -65,5 +65,6 @@ private:
     QList<QSharedPointer<C64IODeviceConfiguration>> m_configurations;
     QList<IODeviceRowWidget*> m_rows;
 
+    C64IODeviceRequest::RequestId m_configurationChangeRequestId = 0;
     C64IODeviceRequest::RequestId m_configurationRequestId = 0;
 };

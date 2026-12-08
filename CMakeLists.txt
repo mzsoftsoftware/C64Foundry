@@ -140,6 +140,7 @@ qt_add_executable(C64Foundry
     Gui/IO/IODeviceRowWidget.h Gui/IO/IODeviceRowWidget.cpp
     Gui/IO/FoundryControlRowWidget.h Gui/IO/FoundryControlRowWidget.cpp Gui/IO/FoundryControlRowWidget.ui
     Gui/IO/GeoRAMRowWidget.h Gui/IO/GeoRAMRowWidget.cpp Gui/IO/GeoRAMRowWidget.ui
+    Gui/IO/GeoRAMSettingsDialog.h Gui/IO/GeoRAMSettingsDialog.cpp Gui/IO/GeoRAMSettingsDialog.ui
 
     Gui/IEC/IECDeviceManagerWidget.h Gui/IEC/IECDeviceManagerWidget.cpp Gui/IEC/IECDeviceManagerWidget.ui
     Gui/IEC/IECDeviceRowWidget.h Gui/IEC/IECDeviceRowWidget.cpp
