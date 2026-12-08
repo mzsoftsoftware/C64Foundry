@@ -35,7 +35,6 @@ public:
 private:
     C64IODevice* device(Emulator::IODevice device) const;
     ConfigurationPtr configuration(Emulator::IODevice device) const;
-    bool setConfigurationEnabled(Emulator::IODevice device, bool enabled);
     bool applyDeviceState(Emulator::IODevice device, bool enabled);
 
 private:

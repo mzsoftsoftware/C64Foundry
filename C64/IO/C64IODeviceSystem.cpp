@@ -82,19 +82,6 @@ C64IODeviceSystem::ConfigurationPtr C64IODeviceSystem::configuration(Emulator::I
     return {};
 }
 
-
-bool C64IODeviceSystem::setConfigurationEnabled(Emulator::IODevice deviceType, bool enabled)
-{
-    ConfigurationPtr ptrConfiguration = configuration(deviceType);
-
-    if (ptrConfiguration.isNull())
-        return false;
-
-    ptrConfiguration->setEnabled(enabled);
-    return true;
-}
-
-
 bool C64IODeviceSystem::applyDeviceState(Emulator::IODevice deviceType, bool enabled)
 {
     if (m_ptrMachine == nullptr)
@@ -162,8 +149,12 @@ C64IODeviceResponse::Result C64IODeviceSystem::setEnabled(Emulator::IODevice dev
 }
 
 
+
 bool C64IODeviceSystem::restoreConfigurations(const QList<ConfigurationPtr>& configurations)
 {
+    if (m_ptrMachine == nullptr)
+        return false;
+
     QList<ConfigurationPtr> stagedConfigurations;
 
     for (const ConfigurationPtr& ptrConfiguration : configurations)
@@ -181,7 +172,6 @@ bool C64IODeviceSystem::restoreConfigurations(const QList<ConfigurationPtr>& con
 
     bool hasFoundryControl = false;
     bool hasGeoRAM = false;
-
     bool foundryControlEnabled = false;
     bool geoRAMEnabled = false;
 
@@ -202,33 +192,35 @@ bool C64IODeviceSystem::restoreConfigurations(const QList<ConfigurationPtr>& con
     if (!hasFoundryControl || !hasGeoRAM)
         return false;
 
-    //
-    // GeoRAM is not yet implemented. Its configuration is preserved,
-    // including the requested enabled state. It is not registered yet.
-    //
-    const bool foundryControlWasEnabled =
-        !configuration(Emulator::IODevice::FoundryControl).isNull() &&
-        configuration(Emulator::IODevice::FoundryControl)->enabled();
+    const bool foundryControlWasRegistered =
+        m_ptrFoundryControl != nullptr &&
+        m_ptrMachine->isIODeviceRegistered(m_ptrFoundryControl);
 
-    if (foundryControlWasEnabled != foundryControlEnabled)
+    const bool geoRAMWasRegistered =
+        m_ptrGeoRAM != nullptr &&
+        m_ptrMachine->isIODeviceRegistered(m_ptrGeoRAM);
+
+    if (foundryControlWasRegistered != foundryControlEnabled)
     {
         if (!applyDeviceState(Emulator::IODevice::FoundryControl, foundryControlEnabled))
             return false;
     }
 
-    if (m_ptrGeoRAM != nullptr)
+    if (m_ptrGeoRAM != nullptr && geoRAMWasRegistered != geoRAMEnabled)
     {
-        const bool geoRAMWasEnabled =
-            !configuration(Emulator::IODevice::GeoRAM).isNull() &&
-            configuration(Emulator::IODevice::GeoRAM)->enabled();
-
-        if (geoRAMWasEnabled != geoRAMEnabled)
+        if (!applyDeviceState(Emulator::IODevice::GeoRAM, geoRAMEnabled))
         {
-            if (!applyDeviceState(Emulator::IODevice::GeoRAM, geoRAMEnabled))
-                return false;
+            if (foundryControlWasRegistered != foundryControlEnabled)
+                applyDeviceState(Emulator::IODevice::FoundryControl, foundryControlWasRegistered);
+
+            return false;
         }
     }
 
+    //
+    // GeoRAM is not yet implemented. Its configuration, including its
+    // enabled state, is deliberately retained without runtime registration.
+    //
     m_configurations.swap(stagedConfigurations);
 
     return true;

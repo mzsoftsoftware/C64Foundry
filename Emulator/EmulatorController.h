@@ -11,6 +11,8 @@
 
 #include "C64/C64ROMSet.h"
 #include "Input/InputEvent.h"
+#include "C64/IO/C64IODeviceRequest.h"
+#include "C64/IO/C64IODeviceResponse.h"
 #include "C64/IEC/IECRequest.h"
 #include "C64/IEC/IECResponse.h"
 #include "C64/IEC/IECSystemEvent.h"
@@ -35,6 +37,7 @@ public:
 public slots:
     // Requests
     EmulatorRequest::RequestId request(EmulatorRequest* ptrRequest);
+    C64IODeviceRequest::RequestId request(C64IODeviceRequest* ptrRequest);
     IECRequest::RequestId request(IECRequest* ptrRequest);
 
     // Emulator operations
@@ -53,6 +56,7 @@ public slots:
 signals:
     // Request responses
     void requestDone(QSharedPointer<EmulatorResponse> response);
+    void ioDeviceRequestDone(QSharedPointer<C64IODeviceResponse> response);
     void iecRequestDone(QSharedPointer<IECResponse> response);
 
     // Emulator state

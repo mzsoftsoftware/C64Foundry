@@ -12,6 +12,8 @@
 #include "EmulatorRequest.h"
 #include "EmulatorResponse.h"
 #include "EmulatorIODeviceEvent.h"
+#include "C64/IO/C64IODeviceRequest.h"
+#include "C64/IO/C64IODeviceResponse.h"
 #include "C64/IEC/IECResponse.h"
 #include "C64/VideoFrameSource.h"
 
@@ -21,6 +23,7 @@ class IECDeviceFactory;
 class EmulationScheduler;
 class FoundryControl;
 
+class C64IODeviceSystem;
 class IECRequest;
 class IECSystemEvent;
 class IECDeviceEvent;
@@ -37,6 +40,7 @@ public:
     // Operations
     void run();
     void request(EmulatorRequest* ptrRequest);
+    void request(C64IODeviceRequest* ptrRequest);
     void request(IECRequest* ptrRequest);
 
 signals:
@@ -52,6 +56,7 @@ signals:
 
     // IO events
     void ioDeviceEventsChanged(EmulatorIODeviceEventList events);
+    void ioDeviceRequestDone(QSharedPointer<C64IODeviceResponse> response);
 
     // IEC events
     void iecSystemEventsChanged(QList<QSharedPointer<IECSystemEvent>> events);
@@ -63,19 +68,22 @@ private:
         enum class Type
         {
             Emulator,
-            IEC
+            IEC,
+            IODevice
         };
 
         Type type = Type::Emulator;
 
         EmulatorRequest* ptrEmulatorRequest = nullptr;
         IECRequest* ptrIECRequest = nullptr;
+        C64IODeviceRequest* ptrIODeviceRequest = nullptr;
     };
 
     void waitForRequests();
     void processNextRequest(bool& bRestartTiming);
 
     EmulatorResponse::Result processRequest(const EmulatorRequest* ptrRequest, bool& bRestartTiming);
+    C64IODeviceResponse::Result processIODeviceRequest(const C64IODeviceRequest* ptrRequest, C64IODeviceResponse& response);
     IECResponse::Result processIECRequest(const IECRequest* ptrRequest, IECResponse& response);
 
     quint64 targetCyclesPerSecond() const;
@@ -87,7 +95,10 @@ private:
 private:
     // Runtime components
     C64Machine* m_ptrMachine = nullptr;
+
+    C64IODeviceSystem* m_ptrIODeviceSystem = nullptr;
     FoundryControl* m_ptrFoundryControl = nullptr;
+
     IECDeviceFactory* m_ptrIECDeviceFactory = nullptr;
     IECSystem* m_ptrIECSystem = nullptr;
     EmulationScheduler* m_ptrScheduler = nullptr;

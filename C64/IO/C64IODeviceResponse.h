@@ -14,7 +14,8 @@ public:
         Failed,
         InvalidParameter,
         DeviceUnavailable,
-        RegistrationFailed
+        RegistrationFailed,
+        Cancelled
     };
 
     explicit C64IODeviceResponse(RequestId requestId)

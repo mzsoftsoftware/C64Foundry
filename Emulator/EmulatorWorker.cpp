@@ -11,6 +11,8 @@
 #include "C64/C64Timing.h"
 
 #include "C64/IO/C64IODevice.h"
+#include "C64/IO/C64IODeviceSystem.h"
+#include "C64/IO/C64IODeviceSystemRequest.h"
 #include "C64/IO/FoundryControl.h"
 
 #include "C64/IEC/IECDeviceFactory.h"
@@ -21,18 +23,20 @@
 #include "C64/IEC/IECDeviceEvent.h"
 
 
+
 EmulatorWorker::EmulatorWorker(QObject* parent)
     : QObject{parent}
 {
     qRegisterMetaType<QSharedPointer<EmulatorResponse>>("EmulatorResponsePtr");
     qRegisterMetaType<QSharedPointer<IECResponse>>("IECResponsePtr");
+    qRegisterMetaType<QSharedPointer<C64IODeviceResponse>>("C64IODeviceResponsePtr");
 
     qRegisterMetaType<QList<QSharedPointer<IECSystemEvent>>>("IECSystemEventList");
     qRegisterMetaType<IECDeviceEventList>("IECDeviceEventList");
 
-    // Runtime-Komponenten in Abhängigkeitsreihenfolge erzeugen.
     m_ptrMachine = new C64Machine();
     m_ptrFoundryControl = new FoundryControl();
+    m_ptrIODeviceSystem = new C64IODeviceSystem(m_ptrMachine, m_ptrFoundryControl);
 
     m_ptrIECDeviceFactory = new IECDeviceFactory();
     m_ptrIECSystem = new IECSystem(m_ptrMachine, m_ptrIECDeviceFactory);
@@ -41,11 +45,11 @@ EmulatorWorker::EmulatorWorker(QObject* parent)
     qDebug() << "EmulatorWorker: created";
 }
 
+
 EmulatorWorker::~EmulatorWorker()
 {
     // Der EmulatorThread muss vor dem Destruktor beendet worden sein.
 
-    // Komponenten in umgekehrter Abhängigkeitsreihenfolge zerstören.
     delete m_ptrScheduler;
     m_ptrScheduler = nullptr;
 
@@ -54,6 +58,9 @@ EmulatorWorker::~EmulatorWorker()
 
     delete m_ptrIECDeviceFactory;
     m_ptrIECDeviceFactory = nullptr;
+
+    delete m_ptrIODeviceSystem;
+    m_ptrIODeviceSystem = nullptr;
 
     if (m_ptrFoundryControl != nullptr && m_ptrMachine != nullptr)
     {
@@ -231,6 +238,7 @@ void EmulatorWorker::waitForRequests()
 }
 
 
+
 void EmulatorWorker::processNextRequest(bool& bRestartTiming)
 {
     PendingRequest request;
@@ -267,6 +275,36 @@ void EmulatorWorker::processNextRequest(bool& bRestartTiming)
         forwardIECEvents();
 
         emit iecRequestDone(response);
+
+        return;
+    }
+
+    if (request.type == PendingRequest::Type::IODevice)
+    {
+        C64IODeviceRequest* ptrIODeviceRequest = request.ptrIODeviceRequest;
+
+        if (ptrIODeviceRequest == nullptr)
+            return;
+
+        QSharedPointer<C64IODeviceResponse> response(ptrIODeviceRequest->createResponse());
+
+        if (response.isNull())
+        {
+            delete ptrIODeviceRequest;
+            return;
+        }
+
+        const C64IODeviceResponse::Result result =
+            processIODeviceRequest(ptrIODeviceRequest, *response);
+
+        response->setResult(result);
+
+        delete ptrIODeviceRequest;
+
+        forwardIODeviceEvents();
+        forwardIECEvents();
+
+        emit ioDeviceRequestDone(response);
 
         return;
     }
@@ -686,4 +724,54 @@ void EmulatorWorker::forwardIODeviceEvents()
 
     if (!events.isEmpty())
         emit ioDeviceEventsChanged(events);
+}
+
+
+void EmulatorWorker::request(C64IODeviceRequest* ptrRequest)
+{
+    if (ptrRequest == nullptr)
+        return;
+
+    bool bAccepted = false;
+
+    {
+        QMutexLocker locker(&m_mutex);
+
+        if (m_bAcceptRequests)
+        {
+            PendingRequest request;
+            request.type = PendingRequest::Type::IODevice;
+            request.ptrIODeviceRequest = ptrRequest;
+
+            m_requests.enqueue(request);
+            bAccepted = true;
+
+            m_waitCondition.wakeOne();
+        }
+    }
+
+    if (!bAccepted)
+    {
+        QSharedPointer<C64IODeviceResponse> response(ptrRequest->createResponse());
+
+        if (!response.isNull())
+        {
+            response->setResult(C64IODeviceResponse::Result::Cancelled);
+            emit ioDeviceRequestDone(response);
+        }
+
+        delete ptrRequest;
+    }
+}
+
+
+C64IODeviceResponse::Result EmulatorWorker::processIODeviceRequest(const C64IODeviceRequest* ptrRequest, C64IODeviceResponse& response)
+{
+    if (ptrRequest == nullptr || m_ptrIODeviceSystem == nullptr)
+        return C64IODeviceResponse::Result::InvalidParameter;
+
+    if (m_ptrFoundryControl != nullptr)
+        m_ptrFoundryControl->setSpeedRegister(m_speed);
+
+    return m_ptrIODeviceSystem->processRequest(*ptrRequest, response);
 }

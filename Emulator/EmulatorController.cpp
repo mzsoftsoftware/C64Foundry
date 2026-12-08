@@ -15,6 +15,7 @@ EmulatorController::EmulatorController(QObject* parent)
     qDebug() << "EmulatorController: created" << QThread::currentThreadId();
 
     qRegisterMetaType<QSharedPointer<EmulatorResponse>>("EmulatorResponsePtr");
+    qRegisterMetaType<QSharedPointer<C64IODeviceResponse>>("C64IODeviceResponsePtr");
     qRegisterMetaType<QSharedPointer<IECResponse>>("IECResponsePtr");
 
     qRegisterMetaType<EmulatorIODeviceEventList>("EmulatorIODeviceEventList");
@@ -52,6 +53,9 @@ EmulatorController::EmulatorController(QObject* parent)
     // IO events
     connect(m_ptrWorker, &EmulatorWorker::ioDeviceEventsChanged,
             this, &EmulatorController::ioDeviceEventsChanged,
+            Qt::QueuedConnection);
+    connect(m_ptrWorker, &EmulatorWorker::ioDeviceRequestDone,
+            this, &EmulatorController::ioDeviceRequestDone,
             Qt::QueuedConnection);
 
     // IEC events
@@ -172,4 +176,18 @@ void EmulatorController::setSpeed(quint8 speed)
 void EmulatorController::setIODeviceEnabled(Emulator::IODevice device, bool enabled)
 {
     request(new EmulatorRequestSetIODeviceEnabled(device, enabled));
+}
+
+
+C64IODeviceRequest::RequestId EmulatorController::request(C64IODeviceRequest* ptrRequest)
+{
+    if (ptrRequest == nullptr)
+        return 0;
+
+    const C64IODeviceRequest::RequestId id = m_nextRequestId++;
+
+    ptrRequest->setId(id);
+    m_ptrWorker->request(ptrRequest);
+
+    return id;
 }
