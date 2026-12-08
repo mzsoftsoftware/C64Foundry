@@ -261,7 +261,7 @@ C64IODeviceResponse::Result C64IODeviceSystem::setConfiguration(
 
     // Einstellungen dürfen nur geändert werden, wenn das Gerät ausgeschaltet ist.
     if (ptrCurrentConfiguration->enabled())
-        return C64IODeviceResponse::Result::InvalidState;
+        return C64IODeviceResponse::Result::Failed;
 
     ConfigurationPtr ptrNewConfiguration(configuration.clone());
 
