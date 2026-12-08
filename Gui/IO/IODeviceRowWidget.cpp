@@ -1,10 +1,6 @@
 #include "IODeviceRowWidget.h"
 
-#include "Emulator/EmulatorController.h"
-#include "Emulator/EmulatorRequest.h"
-#include "Emulator/EmulatorResponse.h"
-
-#include <QSignalBlocker>
+#include "C64/IO/C64IODeviceSystemResponse.h"
 
 
 IODeviceRowWidget::IODeviceRowWidget(Emulator::IODevice device, QWidget* parent)
@@ -19,35 +15,6 @@ IODeviceRowWidget::~IODeviceRowWidget()
 }
 
 
-void IODeviceRowWidget::setController(EmulatorController* ptrController)
-{
-    if (m_ptrController == ptrController)
-        return;
-
-    if (m_ptrController != nullptr)
-        disconnect(m_ptrController, nullptr, this, nullptr);
-
-    m_ptrController = ptrController;
-
-    m_requestId = 0;
-    m_bBusy = false;
-
-    if (m_ptrController == nullptr)
-    {
-        setControlsEnabled(false);
-        return;
-    }
-
-    connect(m_ptrController, &EmulatorController::requestDone,
-            this, &IODeviceRowWidget::onRequestDone);
-    connect(m_ptrController, &EmulatorController::ioDeviceEventsChanged,
-            this, &IODeviceRowWidget::onIODeviceEventsChanged);
-
-    onControllerSet();
-    setControlsEnabled(true);
-}
-
-
 void IODeviceRowWidget::setConfiguration(
     const C64IODeviceConfiguration& configuration)
 {
@@ -57,7 +24,7 @@ void IODeviceRowWidget::setConfiguration(
         return;
 
     applyConfiguration(*m_ptrConfiguration);
-    setControlsEnabled(m_ptrController != nullptr && !m_bBusy);
+    setControlsEnabled(!m_bBusy);
 }
 
 
@@ -67,6 +34,73 @@ void IODeviceRowWidget::processActivityEvent(const EmulatorIODeviceEvent& event)
         return;
 
     applyActivityEvent(event);
+}
+
+
+void IODeviceRowWidget::handleResponse(
+    QSharedPointer<C64IODeviceResponse> response)
+{
+    if (response.isNull() || m_requestId == 0 ||
+        response->requestId() != m_requestId)
+    {
+        return;
+    }
+
+    const C64IODeviceSetEnabledResponse* ptrSetResponse =
+        dynamic_cast<const C64IODeviceSetEnabledResponse*>(response.data());
+
+    if (ptrSetResponse == nullptr)
+    {
+        finishRequest();
+        setPowerButtonChecked(isEnabled());
+        setOperationState(IECOperationStatusWidget::State::Failed,
+                          tr("Invalid I/O device response"));
+        return;
+    }
+
+    if (!response->success())
+    {
+        const QString message = resultMessage(response->result());
+
+        finishRequest();
+        setPowerButtonChecked(isEnabled());
+        setOperationState(IECOperationStatusWidget::State::Failed, message);
+        return;
+    }
+
+    if (m_ptrConfiguration.isNull())
+    {
+        finishRequest();
+        setOperationState(IECOperationStatusWidget::State::Failed,
+                          tr("I/O device configuration is missing"));
+        return;
+    }
+
+    m_ptrConfiguration->setEnabled(ptrSetResponse->enabled());
+
+    finishRequest();
+
+    applyConfiguration(*m_ptrConfiguration);
+    setPowerButtonChecked(ptrSetResponse->enabled());
+    setOperationState(IECOperationStatusWidget::State::Success);
+
+    emit enabledChanged(m_device, ptrSetResponse->enabled());
+}
+
+
+void IODeviceRowWidget::setRequestId(
+    C64IODeviceRequest::RequestId requestId)
+{
+    m_requestId = requestId;
+}
+
+
+void IODeviceRowWidget::requestSubmissionFailed()
+{
+    finishRequest();
+    setPowerButtonChecked(isEnabled());
+    setOperationState(IECOperationStatusWidget::State::Failed,
+                      tr("Could not submit I/O device request"));
 }
 
 
@@ -88,14 +122,9 @@ const C64IODeviceConfiguration* IODeviceRowWidget::configuration() const
 }
 
 
-void IODeviceRowWidget::onControllerSet()
-{
-}
-
-
 void IODeviceRowWidget::requestPowerChange(bool enabled)
 {
-    if (m_ptrController == nullptr || m_ptrConfiguration.isNull() || m_bBusy)
+    if (m_ptrConfiguration.isNull() || m_bBusy)
     {
         setPowerButtonChecked(isEnabled());
         return;
@@ -108,45 +137,12 @@ void IODeviceRowWidget::requestPowerChange(bool enabled)
     }
 
     setPowerButtonChecked(isEnabled());
-    submitRequest(enabled);
-}
 
-bool IODeviceRowWidget::submitRequest(bool enabled)
-{
-    if (m_ptrController == nullptr || m_bBusy)
-        return false;
-
-    m_bPendingEnabled = enabled;
     m_bBusy = true;
-
     setControlsEnabled(false);
     setOperationState(IECOperationStatusWidget::State::Pending);
 
-    m_requestId = m_ptrController->request(
-        new EmulatorRequestSetIODeviceEnabled(m_device, enabled));
-
-    if (m_requestId != 0)
-        return true;
-
-    m_requestId = 0;
-    m_bBusy = false;
-
-    setPowerButtonChecked(isEnabled());
-    setControlsEnabled(true);
-    setOperationState(IECOperationStatusWidget::State::Failed,
-                      tr("Could not submit I/O device request"));
-
-    return false;
-}
-
-
-void IODeviceRowWidget::setBusy(bool busy)
-{
-    if (m_bBusy == busy)
-        return;
-
-    m_bBusy = busy;
-    setControlsEnabled(!busy && m_ptrController != nullptr);
+    emit powerRequestRequested(m_device, enabled);
 }
 
 
@@ -154,99 +150,32 @@ void IODeviceRowWidget::finishRequest()
 {
     m_requestId = 0;
     m_bBusy = false;
-    setControlsEnabled(m_ptrController != nullptr);
+    setControlsEnabled(true);
 }
 
 
-void IODeviceRowWidget::onRequestDone(QSharedPointer<EmulatorResponse> response)
-{
-    if (response.isNull() || m_requestId == 0 ||
-        response->id() != m_requestId)
-    {
-        return;
-    }
-
-    if (response->type() != EmulatorRequest::Type::SetIODeviceEnabled)
-        return;
-
-    if (!response->success())
-    {
-        const QString message = resultMessage(response->result());
-
-        finishRequest();
-        setPowerButtonChecked(isEnabled());
-        setOperationState(IECOperationStatusWidget::State::Failed, message);
-        return;
-    }
-
-    if (m_ptrConfiguration.isNull())
-    {
-        finishRequest();
-        setOperationState(IECOperationStatusWidget::State::Failed,
-                          tr("I/O device configuration is missing"));
-        return;
-    }
-
-    m_ptrConfiguration->setEnabled(m_bPendingEnabled);
-
-    finishRequest();
-
-    setPowerButtonChecked(m_bPendingEnabled);
-    setOperationState(IECOperationStatusWidget::State::Success);
-
-    emit enabledChanged(m_device, m_bPendingEnabled);
-}
-
-
-QString IODeviceRowWidget::resultMessage(EmulatorResponse::Result result) const
+QString IODeviceRowWidget::resultMessage(C64IODeviceResponse::Result result) const
 {
     switch (result)
     {
-    case EmulatorResponse::Result::Success:
+    case C64IODeviceResponse::Result::Success:
         return tr("Operation successful");
 
-    case EmulatorResponse::Result::Failed:
+    case C64IODeviceResponse::Result::Failed:
         return tr("I/O device operation failed");
 
-    case EmulatorResponse::Result::InvalidState:
-        return tr("The emulator is in an invalid state");
-
-    case EmulatorResponse::Result::InvalidParameter:
+    case C64IODeviceResponse::Result::InvalidParameter:
         return tr("Invalid I/O device parameter");
 
-    case EmulatorResponse::Result::Cancelled:
-        return tr("Operation cancelled");
-
-    case EmulatorResponse::Result::IODeviceNullDevice:
-        return tr("I/O device instance is null");
-
-    case EmulatorResponse::Result::IODeviceAlreadyRegistered:
-        return tr("I/O device is already registered");
-
-    case EmulatorResponse::Result::IODeviceNotRegistered:
-        return tr("I/O device is not registered");
-
-    case EmulatorResponse::Result::IODeviceNoAddresses:
-        return tr("I/O device has no registered addresses");
-
-    case EmulatorResponse::Result::IODeviceInvalidAddress:
-        return tr("I/O device contains an invalid address");
-
-    case EmulatorResponse::Result::IODeviceDuplicateAddress:
-        return tr("I/O device contains duplicate addresses");
-
-    case EmulatorResponse::Result::IODeviceAddressConflict:
-        return tr("I/O address conflict with another device");
-
-    case EmulatorResponse::Result::IODeviceUnavailable:
+    case C64IODeviceResponse::Result::DeviceUnavailable:
         return tr("I/O device is not available in this version");
+
+    case C64IODeviceResponse::Result::RegistrationFailed:
+        return tr("I/O device registration failed");
+
+    case C64IODeviceResponse::Result::Cancelled:
+        return tr("Operation cancelled");
     }
 
     return tr("Unknown I/O device error");
-}
-
-void IODeviceRowWidget::onIODeviceEventsChanged(EmulatorIODeviceEventList events)
-{
-    for (const EmulatorIODeviceEvent& event : events)
-        processActivityEvent(event);
 }

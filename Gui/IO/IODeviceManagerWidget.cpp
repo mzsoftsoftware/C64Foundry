@@ -8,6 +8,8 @@
 
 #include "Emulator/EmulatorController.h"
 
+#include "C64/IO/C64IODeviceSystemRequest.h"
+#include "C64/IO/C64IODeviceSystemResponse.h"
 #include "C64/IO/FoundryControlConfiguration.h"
 #include "C64/IO/GeoRAMConfiguration.h"
 
@@ -38,9 +40,28 @@ void IODeviceManagerWidget::setController(EmulatorController* ptrController)
     if (m_ptrController == ptrController)
         return;
 
+    if (m_ptrController != nullptr)
+        disconnect(m_ptrController, nullptr, this, nullptr);
+
     m_ptrController = ptrController;
+    m_configurationRequestId = 0;
+
+    if (m_ptrController == nullptr)
+    {
+        clearDeviceRows();
+        ui->widget_OperationStatus->setState(
+            IECOperationStatusWidget::State::Idle);
+        return;
+    }
+
+    connect(m_ptrController, &EmulatorController::ioDeviceRequestDone,
+            this, &IODeviceManagerWidget::onIODeviceRequestDone);
+
+    connect(m_ptrController, &EmulatorController::ioDeviceEventsChanged,
+            this, &IODeviceManagerWidget::onIODeviceEventsChanged);
 
     refreshDeviceRows();
+    requestConfigurations();
 }
 
 
@@ -76,7 +97,6 @@ void IODeviceManagerWidget::setConfigurations(
     }
 
     refreshDeviceRows();
-    refreshDeviceRows();
 }
 
 
@@ -102,7 +122,7 @@ IODeviceManagerWidget::configurations() const
 
 void IODeviceManagerWidget::on_toolButton_Refresh_clicked()
 {
-    refreshDeviceRows();
+    requestConfigurations();
 }
 
 
@@ -138,8 +158,8 @@ void IODeviceManagerWidget::refreshDeviceRows()
 
         ptrRow->setConfiguration(*ptrConfiguration);
 
-        if (m_ptrController != nullptr)
-            ptrRow->setController(m_ptrController);
+        connect(ptrRow, &IODeviceRowWidget::powerRequestRequested,
+                this, &IODeviceManagerWidget::submitPowerRequest);
 
         connect(ptrRow, &IODeviceRowWidget::enabledChanged,
                 this, &IODeviceManagerWidget::onDeviceEnabledChanged);
@@ -152,6 +172,8 @@ void IODeviceManagerWidget::refreshDeviceRows()
             connect(ptrGeoRAMRow, &GeoRAMRowWidget::settingsRequested,
                     this, &IODeviceManagerWidget::onGeoRAMSettingsRequested);
         }
+
+        m_rows.append(ptrRow);
 
         QTreeWidgetItem* ptrItem = new QTreeWidgetItem();
 
@@ -168,6 +190,8 @@ void IODeviceManagerWidget::refreshDeviceRows()
 
 void IODeviceManagerWidget::clearDeviceRows()
 {
+    m_rows.clear();
+
     while (ui->treeWidget_Devices->topLevelItemCount() > 0)
     {
         QTreeWidgetItem* ptrItem =
@@ -184,23 +208,77 @@ void IODeviceManagerWidget::clearDeviceRows()
 }
 
 
+void IODeviceManagerWidget::requestConfigurations()
+{
+    if (m_ptrController == nullptr)
+        return;
+
+    if (m_configurationRequestId != 0)
+        return;
+
+    ui->widget_OperationStatus->setState(
+        IECOperationStatusWidget::State::Pending);
+
+    m_configurationRequestId =
+        m_ptrController->request(new C64IODeviceGetConfigurationsRequest());
+
+    if (m_configurationRequestId == 0)
+    {
+        ui->widget_OperationStatus->setState(
+            IECOperationStatusWidget::State::Failed,
+            tr("Could not request I/O device configurations"));
+    }
+}
+
+
+void IODeviceManagerWidget::submitPowerRequest(
+    Emulator::IODevice device, bool enabled)
+{
+    IODeviceRowWidget* ptrRow = findRow(device);
+
+    if (ptrRow == nullptr || m_ptrController == nullptr)
+        return;
+
+    const C64IODeviceRequest::RequestId requestId =
+        m_ptrController->request(
+            new C64IODeviceSetEnabledRequest(device, enabled));
+
+    if (requestId == 0)
+    {
+        ptrRow->requestSubmissionFailed();
+        return;
+    }
+
+    ptrRow->setRequestId(requestId);
+}
+
+
 IODeviceRowWidget* IODeviceManagerWidget::createDeviceRow(
     Emulator::IODevice device)
 {
-    IODeviceRowWidget* ptrRow = nullptr;
-
     switch (device)
     {
     case Emulator::IODevice::FoundryControl:
-        ptrRow = new FoundryControlRowWidget();
-        break;
+        return new FoundryControlRowWidget();
 
     case Emulator::IODevice::GeoRAM:
-        ptrRow = new GeoRAMRowWidget();
-        break;
+        return new GeoRAMRowWidget();
     }
 
-    return ptrRow;
+    return nullptr;
+}
+
+
+IODeviceRowWidget* IODeviceManagerWidget::findRow(
+    Emulator::IODevice device) const
+{
+    for (IODeviceRowWidget* ptrRow : m_rows)
+    {
+        if (ptrRow != nullptr && ptrRow->device() == device)
+            return ptrRow;
+    }
+
+    return nullptr;
 }
 
 
@@ -260,4 +338,60 @@ void IODeviceManagerWidget::updateConfiguration(
 void IODeviceManagerWidget::onGeoRAMSettingsRequested()
 {
     emit geoRAMSettingsRequested();
+}
+
+
+void IODeviceManagerWidget::onIODeviceRequestDone(
+    QSharedPointer<C64IODeviceResponse> response)
+{
+    if (response.isNull())
+        return;
+
+    if (m_configurationRequestId != 0 &&
+        response->requestId() == m_configurationRequestId)
+    {
+        m_configurationRequestId = 0;
+
+        const C64IODeviceGetConfigurationsResponse* ptrGetResponse =
+            dynamic_cast<const C64IODeviceGetConfigurationsResponse*>(response.data());
+
+        if (!response->success() || ptrGetResponse == nullptr)
+        {
+            ui->widget_OperationStatus->setState(
+                IECOperationStatusWidget::State::Failed,
+                tr("Could not retrieve I/O device configurations"));
+            return;
+        }
+
+        setConfigurations(ptrGetResponse->configurations());
+
+        ui->widget_OperationStatus->setState(
+            IECOperationStatusWidget::State::Success);
+
+        return;
+    }
+
+    const C64IODeviceSetEnabledResponse* ptrSetResponse =
+        dynamic_cast<const C64IODeviceSetEnabledResponse*>(response.data());
+
+    if (ptrSetResponse == nullptr)
+        return;
+
+    IODeviceRowWidget* ptrRow = findRow(ptrSetResponse->device());
+
+    if (ptrRow != nullptr)
+        ptrRow->handleResponse(response);
+}
+
+
+void IODeviceManagerWidget::onIODeviceEventsChanged(
+    EmulatorIODeviceEventList events)
+{
+    for (const EmulatorIODeviceEvent& event : events)
+    {
+        IODeviceRowWidget* ptrRow = findRow(event.device);
+
+        if (ptrRow != nullptr)
+            ptrRow->processActivityEvent(event);
+    }
 }

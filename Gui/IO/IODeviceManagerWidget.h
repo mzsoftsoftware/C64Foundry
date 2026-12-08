@@ -5,7 +5,10 @@
 #include <QWidget>
 
 #include "Emulator/EmulatorTypes.h"
+#include "Emulator/EmulatorIODeviceEvent.h"
 #include "C64/IO/C64IODeviceConfiguration.h"
+#include "C64/IO/C64IODeviceRequest.h"
+#include "C64/IO/C64IODeviceResponse.h"
 
 namespace Ui {
 class IODeviceManagerWidget;
@@ -39,10 +42,18 @@ private slots:
     void onDeviceEnabledChanged(Emulator::IODevice device, bool enabled);
     void onGeoRAMSettingsRequested();
 
+    void onIODeviceRequestDone(QSharedPointer<C64IODeviceResponse> response);
+    void onIODeviceEventsChanged(EmulatorIODeviceEventList events);
+
 private:
     void refreshDeviceRows();
     void clearDeviceRows();
+    void requestConfigurations();
+    void submitPowerRequest(Emulator::IODevice device, bool enabled);
+
     IODeviceRowWidget* createDeviceRow(Emulator::IODevice device);
+    IODeviceRowWidget* findRow(Emulator::IODevice device) const;
+
     const C64IODeviceConfiguration* findConfiguration(C64IODeviceType type) const;
     void updateConfiguration(Emulator::IODevice device, bool enabled);
 
@@ -51,4 +62,7 @@ private:
     EmulatorController* m_ptrController = nullptr;
 
     QList<QSharedPointer<C64IODeviceConfiguration>> m_configurations;
+    QList<IODeviceRowWidget*> m_rows;
+
+    C64IODeviceRequest::RequestId m_configurationRequestId = 0;
 };
