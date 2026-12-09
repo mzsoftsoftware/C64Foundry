@@ -54,7 +54,79 @@
     <addaction name="separator"/>
     <addaction name="actionResetWindowLayout"/>
    </widget>
+   <widget class="QMenu" name="menuFile">
+    <property name="title">
+     <string>File</string>
+    </property>
+    <addaction name="actionFile_NewProject"/>
+    <addaction name="actionFile_OpenProject"/>
+    <addaction name="actionFile_RecentProjects"/>
+    <addaction name="separator"/>
+    <addaction name="actionFile_Save"/>
+    <addaction name="actionFile_SaveAs"/>
+    <addaction name="actionFile_SaveAll"/>
+    <addaction name="separator"/>
+    <addaction name="actionFile_Exit"/>
+   </widget>
+   <widget class="QMenu" name="menuEdit">
+    <property name="title">
+     <string>Edit</string>
+    </property>
+    <addaction name="actionEdit_Undo"/>
+    <addaction name="actionEdit_Redo"/>
+    <addaction name="separator"/>
+    <addaction name="actionEdit_Cut"/>
+    <addaction name="actionEdit_Copy"/>
+    <addaction name="actionEdit_Paste"/>
+    <addaction name="actionEdit_Delete"/>
+    <addaction name="actionEdit_SelectAll"/>
+    <addaction name="separator"/>
+    <addaction name="actionEdit_Find"/>
+    <addaction name="actionEdit_FindNext"/>
+    <addaction name="actionEdit_Replace"/>
+   </widget>
+   <widget class="QMenu" name="menuProject">
+    <property name="title">
+     <string>Project</string>
+    </property>
+    <addaction name="actionProject_Settings"/>
+    <addaction name="actionProject_Properties"/>
+    <addaction name="separator"/>
+    <addaction name="actionProject_AddSourceFile"/>
+    <addaction name="actionProject_AddExistingFile"/>
+    <addaction name="actionProject_RemoveFileFromProject"/>
+    <addaction name="separator"/>
+    <addaction name="actionProject_BuildConfiguration"/>
+    <addaction name="actionProject_Dependencies"/>
+   </widget>
+   <widget class="QMenu" name="menuBuild">
+    <property name="title">
+     <string>Build</string>
+    </property>
+    <addaction name="actionBuild_Build"/>
+    <addaction name="actionBuild_Rebuild"/>
+    <addaction name="actionBuild_CancelBuild"/>
+    <addaction name="separator"/>
+    <addaction name="actionBuild_CompileCurrentSource"/>
+    <addaction name="actionBuild_RunProject"/>
+    <addaction name="separator"/>
+    <addaction name="actionBuild_SelectBuildConfiguration"/>
+   </widget>
+   <widget class="QMenu" name="menuHelp">
+    <property name="title">
+     <string>Help</string>
+    </property>
+    <addaction name="actionHelp_C64FoundryDocumentation"/>
+    <addaction name="actionHelp_KeyboardShortcuts"/>
+    <addaction name="separator"/>
+    <addaction name="actionHelp_AboutC64Foundry"/>
+   </widget>
+   <addaction name="menuFile"/>
+   <addaction name="menuEdit"/>
+   <addaction name="menuProject"/>
+   <addaction name="menuBuild"/>
    <addaction name="menuView"/>
+   <addaction name="menuHelp"/>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
   <widget class="QDockWidget" name="dockWidget_EmulatorControl">
@@ -182,6 +254,171 @@
   <action name="actionResetWindowLayout">
    <property name="text">
     <string>Reset Window Layout</string>
+   </property>
+  </action>
+  <action name="actionFile_NewProject">
+   <property name="text">
+    <string>New Project ...</string>
+   </property>
+  </action>
+  <action name="actionFile_OpenProject">
+   <property name="text">
+    <string>Open Project ...</string>
+   </property>
+  </action>
+  <action name="actionFile_RecentProjects">
+   <property name="text">
+    <string>Recent Projects</string>
+   </property>
+  </action>
+  <action name="actionFile_Save">
+   <property name="text">
+    <string>Save</string>
+   </property>
+  </action>
+  <action name="actionFile_SaveAs">
+   <property name="text">
+    <string>Save As ...</string>
+   </property>
+  </action>
+  <action name="actionFile_SaveAll">
+   <property name="text">
+    <string>Save All</string>
+   </property>
+  </action>
+  <action name="actionFile_Exit">
+   <property name="text">
+    <string>Exit</string>
+   </property>
+  </action>
+  <action name="actionEdit_Undo">
+   <property name="text">
+    <string>Undo</string>
+   </property>
+  </action>
+  <action name="actionEdit_Redo">
+   <property name="text">
+    <string>Redo</string>
+   </property>
+  </action>
+  <action name="actionEdit_Cut">
+   <property name="text">
+    <string>Cut</string>
+   </property>
+  </action>
+  <action name="actionEdit_Copy">
+   <property name="text">
+    <string>Copy</string>
+   </property>
+  </action>
+  <action name="actionEdit_Paste">
+   <property name="text">
+    <string>Paste</string>
+   </property>
+  </action>
+  <action name="actionEdit_Delete">
+   <property name="text">
+    <string>Delete</string>
+   </property>
+  </action>
+  <action name="actionEdit_SelectAll">
+   <property name="text">
+    <string>Select All</string>
+   </property>
+  </action>
+  <action name="actionEdit_Find">
+   <property name="text">
+    <string>Find ...</string>
+   </property>
+  </action>
+  <action name="actionEdit_FindNext">
+   <property name="text">
+    <string>Find Next</string>
+   </property>
+  </action>
+  <action name="actionEdit_Replace">
+   <property name="text">
+    <string>Replace ...</string>
+   </property>
+  </action>
+  <action name="actionProject_Settings">
+   <property name="text">
+    <string>Project Settings ...</string>
+   </property>
+  </action>
+  <action name="actionProject_Properties">
+   <property name="text">
+    <string>Projec Properties ...</string>
+   </property>
+  </action>
+  <action name="actionProject_AddSourceFile">
+   <property name="text">
+    <string>Add Source File ...</string>
+   </property>
+  </action>
+  <action name="actionProject_AddExistingFile">
+   <property name="text">
+    <string>Add Existing File ...</string>
+   </property>
+  </action>
+  <action name="actionProject_RemoveFileFromProject">
+   <property name="text">
+    <string>Remove File from Project</string>
+   </property>
+  </action>
+  <action name="actionProject_BuildConfiguration">
+   <property name="text">
+    <string>Build Configuration</string>
+   </property>
+  </action>
+  <action name="actionProject_Dependencies">
+   <property name="text">
+    <string>Dependencies ...</string>
+   </property>
+  </action>
+  <action name="actionBuild_Build">
+   <property name="text">
+    <string>Build</string>
+   </property>
+  </action>
+  <action name="actionBuild_Rebuild">
+   <property name="text">
+    <string>Rebuild</string>
+   </property>
+  </action>
+  <action name="actionBuild_CancelBuild">
+   <property name="text">
+    <string>Cancel Build</string>
+   </property>
+  </action>
+  <action name="actionBuild_CompileCurrentSource">
+   <property name="text">
+    <string>Compile Current Source</string>
+   </property>
+  </action>
+  <action name="actionBuild_RunProject">
+   <property name="text">
+    <string>Run Project</string>
+   </property>
+  </action>
+  <action name="actionBuild_SelectBuildConfiguration">
+   <property name="text">
+    <string>Select Build Configuration</string>
+   </property>
+  </action>
+  <action name="actionHelp_C64FoundryDocumentation">
+   <property name="text">
+    <string>C64 Foundry Documentation</string>
+   </property>
+  </action>
+  <action name="actionHelp_KeyboardShortcuts">
+   <property name="text">
+    <string>Keyboard Shortcuts</string>
+   </property>
+  </action>
+  <action name="actionHelp_AboutC64Foundry">
+   <property name="text">
+    <string>About C64Foundry</string>
    </property>
   </action>
  </widget>
