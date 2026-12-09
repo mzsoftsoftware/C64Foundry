@@ -43,11 +43,17 @@ private slots:
     void romSetLoaded(bool bLoaded);
     void onConfigurationSaveErrorChanged(bool bError);
 
+    void on_actionFile_NewProject_triggered();
+    void on_actionFile_OpenProject_triggered();
+    void on_actionFile_Exit_triggered();
+    void onRecentProjectTriggered();
+
 protected:
     void closeEvent(QCloseEvent* ptrEvent) override;    
 
 private:
     void setupDockWidgetsMenu();
+    void setupRecentProjectsMenu();
 
     void saveWindowLayout();
     void restoreWindowLayout();

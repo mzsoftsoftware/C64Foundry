@@ -416,3 +416,16 @@ void MainWindow::onIODeviceConfigurationsRestored(QSharedPointer<C64IODeviceResp
         QApplication::quit();
     }
 }
+
+void MainWindow::on_actionFile_NewProject_triggered()
+{
+}
+void MainWindow::on_actionFile_OpenProject_triggered()
+{
+}
+void MainWindow::on_actionFile_Exit_triggered()
+{
+}
+void MainWindow::onRecentProjectTriggered()
+{
+}
