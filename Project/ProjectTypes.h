@@ -1,0 +1,4 @@
+#ifndef PROJECTTYPES_H
+#define PROJECTTYPES_H
+
+#endif // PROJECTTYPES_H

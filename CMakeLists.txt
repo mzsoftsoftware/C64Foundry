@@ -21,6 +21,32 @@ find_package(Qt6 6.6 REQUIRED COMPONENTS
 
 qt_standard_project_setup()
 
+
+# -----------------------------------------------------------------------------
+# C64Foundry Project
+# -----------------------------------------------------------------------------
+add_library(C64FoundryProject STATIC
+    Project/Project.h Project/Project.cpp
+    Project/ProjectTypes.h
+    Project/ProjectDeclaration.h Project/ProjectDeclaration.cpp
+    Project/ProjectSource.h Project/ProjectSource.cpp
+    Project/ProjectExecutable.h Project/ProjectExecutable.cpp
+    Project/ProjectDisk.h Project/ProjectDisk.cpp
+    Project/ProjectParser.h Project/ProjectParser.cpp
+    Project/ProjectWriter.h Project/ProjectWriter.cpp
+)
+
+target_include_directories(C64FoundryProject
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(C64FoundryProject
+    PUBLIC
+        Qt6::Core
+)
+
+
 # -----------------------------------------------------------------------------
 # C64Foundry Core
 # -----------------------------------------------------------------------------
@@ -192,6 +218,7 @@ set_target_properties(C64Foundry PROPERTIES
 
 target_link_libraries(C64Foundry
     PRIVATE
+        C64FoundryProject
         C64FoundryCore
         Qt6::Core
         Qt6::Widgets
