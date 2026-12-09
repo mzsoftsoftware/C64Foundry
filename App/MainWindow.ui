@@ -39,14 +39,6 @@
    </layout>
   </widget>
   <widget class="QMenuBar" name="menubar">
-   <property name="geometry">
-    <rect>
-     <x>0</x>
-     <y>0</y>
-     <width>800</width>
-     <height>22</height>
-    </rect>
-   </property>
    <widget class="QMenu" name="menuView">
     <property name="title">
      <string>View</string>
@@ -58,9 +50,15 @@
     <property name="title">
      <string>File</string>
     </property>
+    <widget class="QMenu" name="menuFile_RecentProjects">
+     <property name="title">
+      <string>Recent Projects</string>
+     </property>
+     <addaction name="actionDummy"/>
+    </widget>
     <addaction name="actionFile_NewProject"/>
     <addaction name="actionFile_OpenProject"/>
-    <addaction name="actionFile_RecentProjects"/>
+    <addaction name="menuFile_RecentProjects"/>
     <addaction name="separator"/>
     <addaction name="actionFile_Save"/>
     <addaction name="actionFile_SaveAs"/>
@@ -257,36 +255,49 @@
    </property>
   </action>
   <action name="actionFile_NewProject">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>New Project ...</string>
    </property>
   </action>
   <action name="actionFile_OpenProject">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Open Project ...</string>
    </property>
   </action>
-  <action name="actionFile_RecentProjects">
-   <property name="text">
-    <string>Recent Projects</string>
-   </property>
-  </action>
   <action name="actionFile_Save">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Save</string>
    </property>
   </action>
   <action name="actionFile_SaveAs">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Save As ...</string>
    </property>
   </action>
   <action name="actionFile_SaveAll">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Save All</string>
    </property>
   </action>
   <action name="actionFile_Exit">
+   <property name="enabled">
+    <bool>true</bool>
+   </property>
    <property name="text">
     <string>Exit</string>
    </property>
@@ -342,36 +353,57 @@
    </property>
   </action>
   <action name="actionProject_Settings">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Project Settings ...</string>
    </property>
   </action>
   <action name="actionProject_Properties">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
-    <string>Projec Properties ...</string>
+    <string>Project Properties ...</string>
    </property>
   </action>
   <action name="actionProject_AddSourceFile">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Add Source File ...</string>
    </property>
   </action>
   <action name="actionProject_AddExistingFile">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Add Existing File ...</string>
    </property>
   </action>
   <action name="actionProject_RemoveFileFromProject">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Remove File from Project</string>
    </property>
   </action>
   <action name="actionProject_BuildConfiguration">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Build Configuration</string>
    </property>
   </action>
   <action name="actionProject_Dependencies">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Dependencies ...</string>
    </property>
@@ -407,18 +439,32 @@
    </property>
   </action>
   <action name="actionHelp_C64FoundryDocumentation">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>C64 Foundry Documentation</string>
    </property>
   </action>
   <action name="actionHelp_KeyboardShortcuts">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>Keyboard Shortcuts</string>
    </property>
   </action>
   <action name="actionHelp_AboutC64Foundry">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="text">
     <string>About C64Foundry</string>
+   </property>
+  </action>
+  <action name="actionDummy">
+   <property name="text">
+    <string>Dummy</string>
    </property>
   </action>
  </widget>
