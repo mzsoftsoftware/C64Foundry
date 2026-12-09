@@ -3,6 +3,9 @@
 
 #include <QSettings>
 #include <QMessageBox>
+#include <QFileInfo>
+#include <QAction>
+#include <QMenu>
 #include <QDebug>
 
 #include "Configuration/ConfigurationManager.h"
@@ -89,8 +92,9 @@ bool MainWindow::initialize()
     connect(m_ptrKeyboardController, &KeyboardController::keyboardStateReset,
             ui->dockWidgetContents_VirtualKeyboard, &C64KeyboardWidget::resetKeyboardState);
 
+    setupRecentProjectsMenu();
     setupDockWidgetsMenu();
-    restoreWindowLayout();
+    restoreWindowLayout();    
 
     m_ptrEmulatorController->start();
 
@@ -425,7 +429,65 @@ void MainWindow::on_actionFile_OpenProject_triggered()
 }
 void MainWindow::on_actionFile_Exit_triggered()
 {
+    close();
+}
+void MainWindow::setupRecentProjectsMenu()
+{
+    QSettings settings;
+
+    QStringList recentProjects = settings.value(QStringLiteral("RecentProjects/Files")).toStringList();
+    QStringList validProjects;
+
+    ui->menuFile_RecentProjects->clear();
+
+    for (const QString& projectPath : recentProjects)
+    {
+        const QFileInfo fileInfo(projectPath);
+
+        if (!fileInfo.exists() || !fileInfo.isFile())
+            continue;
+
+        if (validProjects.contains(fileInfo.absoluteFilePath()))
+            continue;
+
+        validProjects.append(fileInfo.absoluteFilePath());
+
+        QAction* ptrAction = ui->menuFile_RecentProjects->addAction(fileInfo.fileName());
+        ptrAction->setData(fileInfo.absoluteFilePath());
+        ptrAction->setToolTip(fileInfo.absoluteFilePath());
+
+        connect(ptrAction, &QAction::triggered,
+                this, &MainWindow::onRecentProjectTriggered);
+    }
+
+    if (validProjects.isEmpty())
+    {
+        QAction* ptrAction = ui->menuFile_RecentProjects->addAction(tr("No Recent Projects"));
+        ptrAction->setEnabled(false);
+    }
+
+    if (validProjects != recentProjects)
+        settings.setValue(QStringLiteral("RecentProjects/Files"), validProjects);
 }
 void MainWindow::onRecentProjectTriggered()
 {
+    QAction* ptrAction = qobject_cast<QAction*>(sender());
+
+    if (ptrAction == nullptr)
+        return;
+
+    const QString projectPath = ptrAction->data().toString();
+
+    if (projectPath.isEmpty())
+        return;
+
+    const QFileInfo fileInfo(projectPath);
+
+    if (!fileInfo.exists() || !fileInfo.isFile())
+    {
+        setupRecentProjectsMenu();
+        return;
+    }
+
+    qDebug() << "MainWindow: Recent project selected:" << projectPath;
 }
