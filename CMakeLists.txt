@@ -74,6 +74,7 @@ target_link_libraries(C64FoundryLanguage
 add_library(C64FoundryBasic MODULE
     Plugins/C64FoundryBasic/C64FoundryBasicPlugin.h
     Plugins/C64FoundryBasic/C64FoundryBasicPlugin.cpp
+    Plugins/C64FoundryBasic/BasicSyntaxHighlighter.h Plugins/C64FoundryBasic/BasicSyntaxHighlighter.cpp
 )
 
 target_link_libraries(C64FoundryBasic

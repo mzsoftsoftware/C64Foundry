@@ -4,6 +4,8 @@
 #include <QPainter>
 #include <QPixmap>
 
+#include "BasicSyntaxHighlighter.h"
+
 
 QString C64FoundryBasicPlugin::languageId() const
 {
@@ -75,12 +77,13 @@ QIcon C64FoundryBasicPlugin::editorTabIcon(const QString &dialectId) const
 }
 
 
+
 QSyntaxHighlighter *C64FoundryBasicPlugin::createSyntaxHighlighter(const QString &dialectId, QTextDocument *document) const
 {
-    Q_UNUSED(dialectId);
-    Q_UNUSED(document);
+    if (!supportsDialect(dialectId) || document == nullptr)
+        return nullptr;
 
-    return nullptr;
+    return new BasicSyntaxHighlighter(dialectId, document);
 }
 
 
