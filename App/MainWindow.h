@@ -19,6 +19,7 @@
 
 #include "Project/Project.h"
 #include "Project/ProjectParser.h"
+#include "Project/ProjectWriter.h"
 #include "Gui/Project/ProjectExplorerModel.h"
 
 QT_BEGIN_NAMESPACE
@@ -60,6 +61,9 @@ private slots:
     void on_actionFile_Exit_triggered();
     void onRecentProjectTriggered();
 
+    void onProjectExplorerAddExistingFile(const QString &sourceName);
+    void onProjectExplorerRenameSource(const QString &sourceName);
+    void onProjectExplorerRemoveSource(const QString &sourceName);
     void onProjectExplorerDoubleClicked(const QModelIndex &index);
     void onSourceDocumentModificationChanged(bool modified);
     void onSourceTabCloseRequested(int index);
@@ -70,9 +74,11 @@ protected:
 private:
     void setupDockWidgetsMenu();
     void setupRecentProjectsMenu();
-    void addRecentProject(const QString &projectPath);
 
     bool loadProject(const QString &projectPath);
+    bool saveProjectChanges(const Project &previousProject);
+    void addRecentProject(const QString &projectPath);
+    void refreshProjectExplorer();
     bool openSourceFile(const QString &filePath, const QIcon &icon);
     bool saveSourceFile(QPlainTextEdit *editor, bool saveAs);
     bool saveAllSourceFiles();
@@ -97,6 +103,7 @@ private:
 
     Project m_project;
     ProjectParser m_projectParser;
+    ProjectWriter m_projectWriter;
     ProjectExplorerModel* m_ptrProjectExplorerModel = nullptr;
     QString m_projectFileName;
 

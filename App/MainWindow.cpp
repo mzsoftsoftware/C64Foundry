@@ -14,6 +14,9 @@
 #include <QSaveFile>
 #include <QPushButton>
 #include <QTabWidget>
+#include <QDir>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QDebug>
 
 #include "Configuration/ConfigurationManager.h"
@@ -21,6 +24,7 @@
 #include "Configuration/C64KeyboardDefaults.h"
 #include "Configuration/HostPlatform.h"
 
+#include "Gui/Project/ProjectExplorer.h"
 #include "Gui/Project/ProjectExplorerModel.h"
 
 #include "Emulator/EmulatorController.h"
@@ -51,6 +55,15 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(ui->treeView_ProjectExplorer, &QTreeView::doubleClicked,
             this, &MainWindow::onProjectExplorerDoubleClicked);
+
+    connect(ui->treeView_ProjectExplorer, &ProjectExplorer::addExistingFileRequested,
+            this, &MainWindow::onProjectExplorerAddExistingFile);
+
+    connect(ui->treeView_ProjectExplorer, &ProjectExplorer::renameSourceRequested,
+            this, &MainWindow::onProjectExplorerRenameSource);
+
+    connect(ui->treeView_ProjectExplorer, &ProjectExplorer::removeSourceRequested,
+            this, &MainWindow::onProjectExplorerRemoveSource);
 
     connect(ui->tabWidget_Sources, &QTabWidget::currentChanged,
             this, &MainWindow::updateSourceFileActions);
@@ -933,4 +946,144 @@ void MainWindow::onSourceTabCloseRequested(int index)
     delete page;
 
     updateSourceFileActions();
+}
+
+void MainWindow::onProjectExplorerAddExistingFile(const QString &sourceName)
+{
+    if (m_projectFileName.isEmpty() || m_project.source(sourceName) == nullptr)
+        return;
+
+    const QString projectDirectory = QFileInfo(m_projectFileName).absolutePath();
+
+    const QString filePath = QFileDialog::getOpenFileName(
+        this,
+        tr("Add Existing File"),
+        projectDirectory,
+        tr("All Files (*)"));
+
+    if (filePath.isEmpty())
+        return;
+
+    const QString relativePath = QDir(projectDirectory).relativeFilePath(QFileInfo(filePath).absoluteFilePath());
+
+    Project previousProject = m_project;
+
+    if (!m_project.addSourceFile(sourceName, relativePath))
+    {
+        QMessageBox::warning(
+            this,
+            tr("Add Source File"),
+            tr("The file could not be added to the source group. It may already exist there."));
+
+        return;
+    }
+
+    saveProjectChanges(previousProject);
+}
+
+
+void MainWindow::onProjectExplorerRenameSource(const QString &sourceName)
+{
+    if (m_project.source(sourceName) == nullptr)
+        return;
+
+    bool accepted = false;
+
+    const QString newName = QInputDialog::getText(
+        this,
+        tr("Rename Source"),
+        tr("New source name:"),
+        QLineEdit::Normal,
+        sourceName,
+        &accepted);
+
+    if (!accepted || newName == sourceName)
+        return;
+
+    Project previousProject = m_project;
+
+    if (!m_project.renameSource(sourceName, newName))
+    {
+        QMessageBox::warning(
+            this,
+            tr("Rename Source"),
+            tr("The source group could not be renamed. The new name may already be in use."));
+
+        return;
+    }
+
+    saveProjectChanges(previousProject);
+}
+
+
+void MainWindow::onProjectExplorerRemoveSource(const QString &sourceName)
+{
+    if (m_project.source(sourceName) == nullptr)
+        return;
+
+    const QMessageBox::StandardButton result = QMessageBox::question(
+        this,
+        tr("Remove Source"),
+        tr("Do you really want to remove the source group '%1' from the project?").arg(sourceName),
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::No);
+
+    if (result != QMessageBox::Yes)
+        return;
+
+    Project previousProject = m_project;
+
+    if (!m_project.removeSource(sourceName))
+    {
+        QMessageBox::warning(
+            this,
+            tr("Remove Source"),
+            tr("The source group cannot be removed because it is still used by an executable."));
+
+        return;
+    }
+
+    saveProjectChanges(previousProject);
+}
+
+
+bool MainWindow::saveProjectChanges(const Project &previousProject)
+{
+    if (m_projectFileName.isEmpty())
+        return false;
+
+    if (!m_projectWriter.writeFile(m_projectFileName, m_project))
+    {
+        const QString errorMessage = m_projectWriter.errorMessage();
+
+        m_project = previousProject;
+        refreshProjectExplorer();
+
+        QMessageBox::critical(
+            this,
+            tr("Project Save Error"),
+            tr("The project file could not be saved:\n%1\n\n%2")
+                .arg(m_projectFileName, errorMessage));
+
+        return false;
+    }
+
+    refreshProjectExplorer();
+
+    return true;
+}
+
+
+void MainWindow::refreshProjectExplorer()
+{
+    if (m_projectFileName.isEmpty())
+    {
+        m_ptrProjectExplorerModel->clear();
+        return;
+    }
+
+    const QString projectDirectory = QFileInfo(m_projectFileName).absolutePath();
+
+    m_ptrProjectExplorerModel->setProject(&m_project, projectDirectory);
+    ui->treeView_ProjectExplorer->expandAll();
 }

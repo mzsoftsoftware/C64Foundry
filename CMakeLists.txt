@@ -150,6 +150,7 @@ qt_add_executable(C64Foundry
     Configuration/C64KeyboardConfiguration.h Configuration/C64KeyboardConfiguration.cpp
     Configuration/C64KeyboardDefaults.h Configuration/C64KeyboardDefaults.cpp
 
+    Gui/Project/ProjectExplorer.h Gui/Project/ProjectExplorer.cpp
     Gui/Project/ProjectExplorerModel.h Gui/Project/ProjectExplorerModel.cpp
 
     Gui/Emulator/EmulatorControlWidget.h Gui/Emulator/EmulatorControlWidget.cpp Gui/Emulator/EmulatorControlWidget.ui

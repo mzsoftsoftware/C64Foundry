@@ -440,3 +440,33 @@ QStringList Project::requiredLanguageIds(const QString &executableName) const
 
     return languageIds;
 }
+
+bool Project::addSourceFile(const QString &sourceName, const QString &filePath)
+{
+    if (filePath.isEmpty())
+        return false;
+
+    int sourceIndex = -1;
+
+    for (int i = 0; i < m_sources.size(); ++i)
+    {
+        if (m_sources.at(i).name() == sourceName)
+        {
+            sourceIndex = i;
+            break;
+        }
+    }
+
+    if (sourceIndex < 0)
+        return false;
+
+    if (m_sources.at(sourceIndex).files().contains(filePath))
+        return false;
+
+    QStringList files = m_sources.at(sourceIndex).files();
+    files.append(filePath);
+
+    m_sources[sourceIndex].setFiles(files);
+
+    return true;
+}

@@ -12,6 +12,12 @@ class ProjectExplorerModel : public QAbstractItemModel
     Q_OBJECT
 
 public:
+    enum DataRole
+    {
+        NodeKindRole = Qt::UserRole + 1,
+        NodeNameRole = Qt::UserRole + 2
+    };
+
     explicit ProjectExplorerModel(QObject *parent = nullptr);
     ~ProjectExplorerModel() override;
 

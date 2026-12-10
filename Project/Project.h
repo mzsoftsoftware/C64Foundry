@@ -29,6 +29,7 @@ public:
     void setComments(const QStringList &comments);
 
     bool addSource(const ProjectSource &source);
+    bool addSourceFile(const QString &sourceName, const QString &filePath);
     bool addExecutable(const ProjectExecutable &executable);
     bool addDisk(const ProjectDisk &disk);
 

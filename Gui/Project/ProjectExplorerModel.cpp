@@ -192,8 +192,6 @@ int ProjectExplorerModel::columnCount(const QModelIndex &parentIndex) const
     return 1;
 }
 
-
-
 QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) const
 {
     if (!modelIndex.isValid())
@@ -212,6 +210,17 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
 
     if (role == Qt::UserRole && node->type == NodeType::SourceFile)
         return node->filePath;
+
+    if (role == NodeKindRole)
+    {
+        if (node->type == NodeType::Source)
+            return QStringLiteral("Source");
+
+        return QString();
+    }
+
+    if (role == NodeNameRole)
+        return node->text;
 
     if (role == Qt::ForegroundRole && node->missing)
         return QColor(Qt::red);
@@ -281,7 +290,6 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
 
     return QVariant();
 }
-
 
 ProjectExplorerModel::Node *ProjectExplorerModel::createNode(
     NodeType type,

@@ -217,7 +217,7 @@
    <widget class="QWidget" name="dockWidgetContents_ProjectExplorer">
     <layout class="QVBoxLayout" name="verticalLayout">
      <item>
-      <widget class="QTreeView" name="treeView_ProjectExplorer">
+      <widget class="ProjectExplorer" name="treeView_ProjectExplorer">
        <property name="uniformRowHeights">
         <bool>true</bool>
        </property>
@@ -517,6 +517,11 @@
    <extends>QWidget</extends>
    <header>Gui/IO/IODeviceManagerWidget.h</header>
    <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ProjectExplorer</class>
+   <extends>QTreeView</extends>
+   <header>Gui/Project/ProjectExplorer.h</header>
   </customwidget>
  </customwidgets>
  <resources/>
