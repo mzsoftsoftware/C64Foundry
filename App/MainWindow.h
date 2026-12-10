@@ -2,6 +2,7 @@
 
 #include <QMainWindow>
 #include <QSharedPointer>
+#include <QString>
 
 #include "Emulator/EmulatorRequest.h"
 #include "Emulator/EmulatorResponse.h"
@@ -13,6 +14,10 @@
 #include "C64/IEC/IECResponse.h"
 
 #include "C64/VideoFrameSource.h"
+
+#include "Project/Project.h"
+#include "Project/ProjectParser.h"
+#include "Gui/Project/ProjectExplorerModel.h"
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -49,11 +54,14 @@ private slots:
     void onRecentProjectTriggered();
 
 protected:
-    void closeEvent(QCloseEvent* ptrEvent) override;    
+    void closeEvent(QCloseEvent* ptrEvent) override;
 
 private:
     void setupDockWidgetsMenu();
     void setupRecentProjectsMenu();
+    void addRecentProject(const QString &projectPath);
+
+    bool loadProject(const QString &projectPath);
 
     void saveWindowLayout();
     void restoreWindowLayout();
@@ -68,8 +76,12 @@ private:
     EmulatorController* m_ptrEmulatorController = nullptr;
 
     KeyboardController* m_ptrKeyboardController = nullptr;
-
     VideoController* m_ptrVideoController = nullptr;
+
+    Project m_project;
+    ProjectParser m_projectParser;
+    ProjectExplorerModel* m_ptrProjectExplorerModel = nullptr;
+    QString m_projectFileName;
 
     C64IODeviceRequest::RequestId m_restoreIODeviceRequestId = 0;
     IECRequest::RequestId m_restoreIECRequestId = 0;

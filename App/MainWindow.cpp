@@ -6,12 +6,15 @@
 #include <QFileInfo>
 #include <QAction>
 #include <QMenu>
+#include <QFileDialog>
 #include <QDebug>
 
 #include "Configuration/ConfigurationManager.h"
 #include "Configuration/C64Configuration.h"
 #include "Configuration/C64KeyboardDefaults.h"
 #include "Configuration/HostPlatform.h"
+
+#include "Gui/Project/ProjectExplorerModel.h"
 
 #include "Emulator/EmulatorController.h"
 #include "Input/Keyboard/KeyboardController.h"
@@ -31,6 +34,9 @@ MainWindow::MainWindow(QWidget *parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+
+    m_ptrProjectExplorerModel = new ProjectExplorerModel(this);
+    ui->treeView_ProjectExplorer->setModel(m_ptrProjectExplorerModel);
 }
 MainWindow::~MainWindow()
 {
@@ -426,6 +432,16 @@ void MainWindow::on_actionFile_NewProject_triggered()
 }
 void MainWindow::on_actionFile_OpenProject_triggered()
 {
+    const QString projectPath = QFileDialog::getOpenFileName(
+        this,
+        tr("Open Project"),
+        QString(),
+        tr("C64Foundry Project (*.c64prj);;All Files (*)"));
+
+    if (projectPath.isEmpty())
+        return;
+
+    loadProject(projectPath);
 }
 void MainWindow::on_actionFile_Exit_triggered()
 {
@@ -486,8 +502,60 @@ void MainWindow::onRecentProjectTriggered()
     if (!fileInfo.exists() || !fileInfo.isFile())
     {
         setupRecentProjectsMenu();
+
+        QMessageBox::warning(
+            this,
+            tr("Project Not Found"),
+            tr("The project file could not be found:\n%1").arg(projectPath));
+
         return;
     }
 
-    qDebug() << "MainWindow: Recent project selected:" << projectPath;
+    loadProject(projectPath);
+}
+bool MainWindow::loadProject(const QString &projectPath)
+{
+    Project loadedProject;
+
+    if (!m_projectParser.parseFile(projectPath, &loadedProject))
+    {
+        const QString errorText = tr("%1\n\nLine: %2\nColumn: %3")
+        .arg(m_projectParser.errorMessage())
+            .arg(m_projectParser.errorLine())
+            .arg(m_projectParser.errorColumn());
+
+        QMessageBox::critical(this, tr("Project Load Error"), errorText);
+        return false;
+    }
+
+    m_project = loadedProject;
+    m_projectFileName = QFileInfo(projectPath).absoluteFilePath();
+
+    m_ptrProjectExplorerModel->setProject(&m_project);
+    ui->treeView_ProjectExplorer->expandAll();
+
+    setWindowTitle(QString("%1 - C64Foundry").arg(m_project.name()));
+
+    addRecentProject(m_projectFileName);
+
+    qDebug() << "MainWindow: Project loaded:" << m_projectFileName;
+
+    return true;
+}
+void MainWindow::addRecentProject(const QString &projectPath)
+{
+    QSettings settings;
+
+    QStringList recentProjects = settings.value(
+                                             QStringLiteral("RecentProjects/Files")).toStringList();
+
+    recentProjects.removeAll(projectPath);
+    recentProjects.prepend(projectPath);
+
+    while (recentProjects.size() > 10)
+        recentProjects.removeLast();
+
+    settings.setValue(QStringLiteral("RecentProjects/Files"), recentProjects);
+
+    setupRecentProjectsMenu();
 }
