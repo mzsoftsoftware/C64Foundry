@@ -67,6 +67,29 @@ target_link_libraries(C64FoundryLanguage
         Qt6::Gui
 )
 
+
+# -----------------------------------------------------------------------------
+# C64Foundry BASIC Language Plugin
+# -----------------------------------------------------------------------------
+add_library(C64FoundryBasic MODULE
+    Plugins/C64FoundryBasic/C64FoundryBasicPlugin.h
+    Plugins/C64FoundryBasic/C64FoundryBasicPlugin.cpp
+)
+
+target_link_libraries(C64FoundryBasic
+    PRIVATE
+        C64FoundryLanguage
+        Qt6::Core
+        Qt6::Gui
+)
+
+set_target_properties(C64FoundryBasic PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Plugins"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Plugins"
+)
+
+
+
 # -----------------------------------------------------------------------------
 # C64Foundry Core
 # -----------------------------------------------------------------------------
@@ -270,6 +293,11 @@ install(TARGETS C64Foundry
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+
+install(TARGETS C64FoundryBasic
+    LIBRARY DESTINATION "${CMAKE_INSTALL_BINDIR}/Plugins"
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}/Plugins"
 )
 
 qt_generate_deploy_app_script(
