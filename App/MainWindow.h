@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QMainWindow>
-#include <QModelIndex>
 #include <QSharedPointer>
 #include <QString>
 
@@ -25,8 +24,6 @@ namespace Ui {
 class MainWindow;
 }
 QT_END_NAMESPACE
-
-class QPlainTextEdit;
 
 class ConfigurationManager;
 class EmulatorController;
@@ -55,15 +52,8 @@ private slots:
 
     void on_actionFile_NewProject_triggered();
     void on_actionFile_OpenProject_triggered();
-    void on_actionFile_Save_triggered();
-    void on_actionFile_SaveAs_triggered();
-    void on_actionFile_SaveAll_triggered();
     void on_actionFile_Exit_triggered();
     void onRecentProjectTriggered();
-
-    void onProjectExplorerDoubleClicked(const QModelIndex &index);
-    void onSourceDocumentModificationChanged(bool modified);
-    void onSourceTabCloseRequested(int index);
 
 protected:
     void closeEvent(QCloseEvent* ptrEvent) override;
@@ -74,12 +64,6 @@ private:
 
     bool loadProject(const QString &projectPath);
     void addRecentProject(const QString &projectPath);
-    bool openSourceFile(const QString &filePath, const QIcon &icon);
-    bool saveSourceFile(QPlainTextEdit *editor, bool saveAs);
-    bool saveAllSourceFiles();
-    void updateSourceFileActions();
-    bool maybeSaveSourceFile(QPlainTextEdit *editor);
-    bool maybeSaveAllSourceFiles();
 
     void saveWindowLayout();
     void restoreWindowLayout();

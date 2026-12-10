@@ -3,25 +3,40 @@
 #include "ProjectExplorer.h"
 #include "ProjectExplorerModel.h"
 
+#include <QAction>
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QIcon>
 #include <QInputDialog>
-#include <QLineEdit>
 #include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QSaveFile>
+#include <QTabWidget>
+#include <QTextDocument>
+#include <QLineEdit>
+#include <QStringList>
 
 
-ProjectEditorController::ProjectEditorController(ProjectExplorer *explorer, Project *project, QWidget *dialogParent, QObject *parent)
+ProjectEditorController::ProjectEditorController(ProjectExplorer *explorer, QTabWidget *tabWidget, Project *project, QAction *saveAction, QAction *saveAsAction, QAction *saveAllAction, QWidget *dialogParent, QObject *parent)
     : QObject(parent)
     , m_ptrProjectExplorer(explorer)
+    , m_ptrTabWidget(tabWidget)
     , m_ptrProject(project)
     , m_ptrDialogParent(dialogParent)
+    , m_ptrSaveAction(saveAction)
+    , m_ptrSaveAsAction(saveAsAction)
+    , m_ptrSaveAllAction(saveAllAction)
 {
-    if (m_ptrProjectExplorer == nullptr || m_ptrProject == nullptr)
+    if (m_ptrProjectExplorer == nullptr || m_ptrTabWidget == nullptr || m_ptrProject == nullptr)
         return;
 
     m_ptrProjectExplorerModel = new ProjectExplorerModel(this);
     m_ptrProjectExplorer->setModel(m_ptrProjectExplorerModel);
+
+    m_ptrTabWidget->clear();
+    m_ptrTabWidget->setTabsClosable(true);
 
     connect(m_ptrProjectExplorer, &ProjectExplorer::addExistingFileRequested,
             this, &ProjectEditorController::onAddExistingFileRequested);
@@ -31,6 +46,26 @@ ProjectEditorController::ProjectEditorController(ProjectExplorer *explorer, Proj
 
     connect(m_ptrProjectExplorer, &ProjectExplorer::removeSourceRequested,
             this, &ProjectEditorController::onRemoveSourceRequested);
+
+    connect(m_ptrProjectExplorer, &QTreeView::doubleClicked,
+            this, &ProjectEditorController::onProjectExplorerDoubleClicked);
+
+    connect(m_ptrTabWidget, &QTabWidget::currentChanged,
+            this, &ProjectEditorController::updateSourceFileActions);
+
+    connect(m_ptrTabWidget, &QTabWidget::tabCloseRequested,
+            this, &ProjectEditorController::onSourceTabCloseRequested);
+
+    if (m_ptrSaveAction != nullptr)
+        connect(m_ptrSaveAction, &QAction::triggered, this, &ProjectEditorController::onSaveTriggered);
+
+    if (m_ptrSaveAsAction != nullptr)
+        connect(m_ptrSaveAsAction, &QAction::triggered, this, &ProjectEditorController::onSaveAsTriggered);
+
+    if (m_ptrSaveAllAction != nullptr)
+        connect(m_ptrSaveAllAction, &QAction::triggered, this, &ProjectEditorController::onSaveAllTriggered);
+
+    updateSourceFileActions();
 }
 
 
@@ -207,4 +242,371 @@ void ProjectEditorController::refreshProjectExplorer()
 
     m_ptrProjectExplorerModel->setProject(m_ptrProject, projectDirectory);
     m_ptrProjectExplorer->expandAll();
+}
+
+
+void ProjectEditorController::onProjectExplorerDoubleClicked(const QModelIndex &index)
+{
+    if (!index.isValid())
+        return;
+
+    const QString filePath = index.data(Qt::UserRole).toString();
+
+    if (filePath.isEmpty())
+        return;
+
+    const QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
+
+    openSourceFile(filePath, icon);
+}
+
+
+bool ProjectEditorController::openSourceFile(const QString &filePath, const QIcon &icon)
+{
+    if (filePath.isEmpty() || m_ptrTabWidget == nullptr)
+        return false;
+
+    const QFileInfo fileInfo(filePath);
+
+    if (!fileInfo.exists() || !fileInfo.isFile())
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Source File Not Found"),
+            tr("The source file could not be found:\n%1").arg(filePath));
+
+        return false;
+    }
+
+    const QString absolutePath = fileInfo.absoluteFilePath();
+
+    for (int i = 0; i < m_ptrTabWidget->count(); ++i)
+    {
+        QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->widget(i));
+
+        if (editor == nullptr)
+            continue;
+
+        if (editor->property("filePath").toString() == absolutePath)
+        {
+            m_ptrTabWidget->setCurrentIndex(i);
+            return true;
+        }
+    }
+
+    QFile file(absolutePath);
+
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Source File Open Error"),
+            tr("The source file could not be opened:\n%1\n\n%2")
+                .arg(absolutePath, file.errorString()));
+
+        return false;
+    }
+
+    const QByteArray fileContent = file.readAll();
+
+    if (file.error() != QFile::NoError)
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Source File Read Error"),
+            tr("The source file could not be read:\n%1\n\n%2")
+                .arg(absolutePath, file.errorString()));
+
+        return false;
+    }
+
+    QPlainTextEdit *editor = new QPlainTextEdit(m_ptrTabWidget);
+    editor->setProperty("filePath", absolutePath);
+    editor->setPlainText(QString::fromUtf8(fileContent));
+    editor->document()->setModified(false);
+
+    const int tabIndex = m_ptrTabWidget->addTab(editor, icon, fileInfo.fileName());
+
+    m_ptrTabWidget->setTabToolTip(tabIndex, absolutePath);
+    m_ptrTabWidget->setCurrentIndex(tabIndex);
+
+    connect(editor->document(), &QTextDocument::modificationChanged,
+            this, &ProjectEditorController::onSourceDocumentModificationChanged);
+
+    updateSourceFileActions();
+
+    return true;
+}
+
+
+void ProjectEditorController::onSourceDocumentModificationChanged(bool modified)
+{
+    QTextDocument *document = qobject_cast<QTextDocument *>(sender());
+
+    if (document == nullptr || m_ptrTabWidget == nullptr)
+        return;
+
+    for (int i = 0; i < m_ptrTabWidget->count(); ++i)
+    {
+        QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->widget(i));
+
+        if (editor == nullptr || editor->document() != document)
+            continue;
+
+        QString fileName = QFileInfo(editor->property("filePath").toString()).fileName();
+
+        if (modified)
+            fileName.prepend('*');
+
+        m_ptrTabWidget->setTabText(i, fileName);
+        break;
+    }
+
+    updateSourceFileActions();
+}
+
+
+bool ProjectEditorController::saveSourceFile(QPlainTextEdit *editor, bool saveAs)
+{
+    if (editor == nullptr)
+        return false;
+
+    QString filePath = editor->property("filePath").toString();
+
+    if (filePath.isEmpty())
+        saveAs = true;
+
+    if (saveAs)
+    {
+        filePath = QFileDialog::getSaveFileName(
+            m_ptrDialogParent,
+            tr("Save Source File"),
+            filePath,
+            tr("All Files (*)"));
+
+        if (filePath.isEmpty())
+            return false;
+    }
+
+    QSaveFile file(filePath);
+
+    if (!file.open(QIODevice::WriteOnly))
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Source File Save Error"),
+            tr("The source file could not be saved:\n%1\n\n%2")
+                .arg(filePath, file.errorString()));
+
+        return false;
+    }
+
+    const QByteArray fileContent = editor->toPlainText().toUtf8();
+
+    if (file.write(fileContent) != fileContent.size())
+    {
+        const QString error = file.errorString();
+        file.cancelWriting();
+
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Source File Save Error"),
+            tr("The source file could not be written:\n%1\n\n%2")
+                .arg(filePath, error));
+
+        return false;
+    }
+
+    if (!file.commit())
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Source File Save Error"),
+            tr("The source file could not be saved:\n%1\n\n%2")
+                .arg(filePath, file.errorString()));
+
+        return false;
+    }
+
+    const QString absolutePath = QFileInfo(filePath).absoluteFilePath();
+
+    editor->setProperty("filePath", absolutePath);
+
+    for (int i = 0; i < m_ptrTabWidget->count(); ++i)
+    {
+        if (m_ptrTabWidget->widget(i) != editor)
+            continue;
+
+        m_ptrTabWidget->setTabText(i, QFileInfo(absolutePath).fileName());
+        m_ptrTabWidget->setTabToolTip(i, absolutePath);
+        break;
+    }
+
+    editor->document()->setModified(false);
+
+    updateSourceFileActions();
+
+    return true;
+}
+
+
+bool ProjectEditorController::saveAllSourceFiles()
+{
+    if (m_ptrTabWidget == nullptr)
+        return false;
+
+    for (int i = 0; i < m_ptrTabWidget->count(); ++i)
+    {
+        QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->widget(i));
+
+        if (editor == nullptr || !editor->document()->isModified())
+            continue;
+
+        if (!saveSourceFile(editor, false))
+            return false;
+    }
+
+    updateSourceFileActions();
+
+    return true;
+}
+
+
+void ProjectEditorController::updateSourceFileActions()
+{
+    if (m_ptrTabWidget == nullptr)
+        return;
+
+    QPlainTextEdit *currentEditor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->currentWidget());
+
+    bool hasModifiedDocuments = false;
+
+    for (int i = 0; i < m_ptrTabWidget->count(); ++i)
+    {
+        QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->widget(i));
+
+        if (editor != nullptr && editor->document()->isModified())
+        {
+            hasModifiedDocuments = true;
+            break;
+        }
+    }
+
+    const bool hasCurrentEditor = currentEditor != nullptr;
+    const bool currentModified = hasCurrentEditor && currentEditor->document()->isModified();
+
+    if (m_ptrSaveAction != nullptr)
+        m_ptrSaveAction->setEnabled(currentModified);
+
+    if (m_ptrSaveAsAction != nullptr)
+        m_ptrSaveAsAction->setEnabled(hasCurrentEditor);
+
+    if (m_ptrSaveAllAction != nullptr)
+        m_ptrSaveAllAction->setEnabled(hasModifiedDocuments);
+}
+
+
+void ProjectEditorController::onSaveTriggered()
+{
+    QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->currentWidget());
+
+    if (editor != nullptr)
+        saveSourceFile(editor, false);
+}
+
+
+void ProjectEditorController::onSaveAsTriggered()
+{
+    QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->currentWidget());
+
+    if (editor != nullptr)
+        saveSourceFile(editor, true);
+}
+
+
+void ProjectEditorController::onSaveAllTriggered()
+{
+    saveAllSourceFiles();
+}
+
+
+bool ProjectEditorController::maybeSaveSourceFile(QPlainTextEdit *editor)
+{
+    if (editor == nullptr || !editor->document()->isModified())
+        return true;
+
+    const QString fileName = QFileInfo(editor->property("filePath").toString()).fileName();
+
+    const QMessageBox::StandardButton result = QMessageBox::warning(
+        m_ptrDialogParent,
+        tr("Unsaved Changes"),
+        tr("The source file '%1' has been modified.\n\nDo you want to save your changes?").arg(fileName),
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+        QMessageBox::Save);
+
+    if (result == QMessageBox::Save)
+        return saveSourceFile(editor, false);
+
+    if (result == QMessageBox::Discard)
+        return true;
+
+    return false;
+}
+
+
+bool ProjectEditorController::maybeSaveAllSourceFiles()
+{
+    if (m_ptrTabWidget == nullptr)
+        return true;
+
+    for (int i = 0; i < m_ptrTabWidget->count(); ++i)
+    {
+        QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->widget(i));
+
+        if (editor == nullptr)
+            continue;
+
+        if (!maybeSaveSourceFile(editor))
+            return false;
+    }
+
+    return true;
+}
+
+
+bool ProjectEditorController::closeAllSourceFiles()
+{
+    if (m_ptrTabWidget == nullptr || !maybeSaveAllSourceFiles())
+        return false;
+
+    while (m_ptrTabWidget->count() > 0)
+    {
+        QWidget *page = m_ptrTabWidget->widget(0);
+        m_ptrTabWidget->removeTab(0);
+        delete page;
+    }
+
+    updateSourceFileActions();
+
+    return true;
+}
+
+
+void ProjectEditorController::onSourceTabCloseRequested(int index)
+{
+    if (m_ptrTabWidget == nullptr || index < 0 || index >= m_ptrTabWidget->count())
+        return;
+
+    QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->widget(index));
+
+    if (editor != nullptr && !maybeSaveSourceFile(editor))
+        return;
+
+    QWidget *page = m_ptrTabWidget->widget(index);
+
+    m_ptrTabWidget->removeTab(index);
+
+    delete page;
+
+    updateSourceFileActions();
 }
