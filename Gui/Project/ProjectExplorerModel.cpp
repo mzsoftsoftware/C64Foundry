@@ -2,11 +2,14 @@
 
 #include "Project/Project.h"
 
+#include <QApplication>
 #include <QDir>
+#include <QFileInfo>
+#include <QPainter>
+#include <QPixmap>
+#include <QStyle>
 #include <QStringList>
 #include <QVariant>
-#include <QColor>
-#include <QFileInfo>
 
 
 ProjectExplorerModel::ProjectExplorerModel(QObject *parent)
@@ -44,14 +47,17 @@ void ProjectExplorerModel::setProject(const Project *project, const QString &pro
                 if (source == nullptr)
                     continue;
 
+                QColor sourceColor = dialectColor(source->languageId(), source->dialectId());
+
                 Node *sourceNode = createNode(
                     NodeType::Source,
                     source->name(),
                     QString("%1 / %2").arg(source->languageId(), source->dialectId()),
-                    projectNode);
+                    projectNode,
+                    sourceColor);
 
                 for (int j = 0; j < source->files().size(); ++j)
-                    createSourceFileNode(sourceNode, source->files().at(j), projectDirectory);
+                    createSourceFileNode(sourceNode, source->files().at(j), projectDirectory, sourceColor);
             }
             else if (declaration.type() == ProjectDeclarationType::Executable)
             {
@@ -68,11 +74,18 @@ void ProjectExplorerModel::setProject(const Project *project, const QString &pro
 
                 for (int j = 0; j < executable->sources().size(); ++j)
                 {
+                    const ProjectSource *source = project->source(executable->sources().at(j));
+                    QColor sourceColor;
+
+                    if (source != nullptr)
+                        sourceColor = dialectColor(source->languageId(), source->dialectId());
+
                     createNode(
                         NodeType::ExecutableSource,
                         executable->sources().at(j),
                         QString("Source group"),
-                        executableNode);
+                        executableNode,
+                        sourceColor);
                 }
             }
             else if (declaration.type() == ProjectDeclarationType::Disk)
@@ -116,6 +129,7 @@ void ProjectExplorerModel::clear()
 {
     setProject(nullptr);
 }
+
 
 QModelIndex ProjectExplorerModel::index(int row, int column, const QModelIndex &parentIndex) const
 {
@@ -198,14 +212,79 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
     if (role == Qt::ForegroundRole && node->missing)
         return QColor(Qt::red);
 
+    if (role == Qt::DecorationRole)
+    {
+        QStyle::StandardPixmap standardPixmap = QStyle::SP_FileIcon;
+
+        switch (node->type)
+        {
+        case NodeType::Project:
+            standardPixmap = QStyle::SP_ComputerIcon;
+            break;
+
+        case NodeType::Source:
+        case NodeType::Directory:
+            standardPixmap = QStyle::SP_DirIcon;
+            break;
+
+        case NodeType::SourceFile:
+            standardPixmap = node->missing ? QStyle::SP_MessageBoxWarning : QStyle::SP_FileIcon;
+            break;
+
+        case NodeType::Executable:
+            standardPixmap = QStyle::SP_FileDialogDetailedView;
+            break;
+
+        case NodeType::ExecutableSource:
+            standardPixmap = QStyle::SP_FileLinkIcon;
+            break;
+
+        case NodeType::Disk:
+            standardPixmap = QStyle::SP_DriveHDIcon;
+            break;
+
+        case NodeType::DiskExecutable:
+            standardPixmap = QStyle::SP_FileLinkIcon;
+            break;
+
+        case NodeType::DiskFile:
+            standardPixmap = QStyle::SP_FileIcon;
+            break;
+
+        case NodeType::Root:
+            return QVariant();
+        }
+
+        QIcon icon = QApplication::style()->standardIcon(standardPixmap);
+
+        if (node->iconColor.isValid() && !node->missing)
+        {
+            QPixmap pixmap = icon.pixmap(16, 16);
+
+            if (!pixmap.isNull())
+            {
+                QPainter painter(&pixmap);
+                painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+                painter.fillRect(pixmap.rect(), node->iconColor);
+                painter.end();
+
+                return QIcon(pixmap);
+            }
+        }
+
+        return icon;
+    }
+
     return QVariant();
 }
+
 
 ProjectExplorerModel::Node *ProjectExplorerModel::createNode(
     NodeType type,
     const QString &text,
     const QString &toolTip,
-    Node *parent)
+    Node *parent,
+    const QColor &iconColor)
 {
     Node *node = new Node();
 
@@ -214,6 +293,7 @@ ProjectExplorerModel::Node *ProjectExplorerModel::createNode(
     node->toolTip = toolTip;
     node->parent = parent;
     node->row = parent == nullptr ? 0 : parent->children.size();
+    node->iconColor = iconColor;
 
     m_nodes.append(node);
 
@@ -222,6 +302,7 @@ ProjectExplorerModel::Node *ProjectExplorerModel::createNode(
 
     return node;
 }
+
 
 void ProjectExplorerModel::clearNodes()
 {
@@ -233,7 +314,11 @@ void ProjectExplorerModel::clearNodes()
 }
 
 
-void ProjectExplorerModel::createSourceFileNode(Node *sourceNode, const QString &filePath, const QString &projectDirectory)
+void ProjectExplorerModel::createSourceFileNode(
+    Node *sourceNode,
+    const QString &filePath,
+    const QString &projectDirectory,
+    const QColor &iconColor)
 {
     if (sourceNode == nullptr || filePath.isEmpty())
         return;
@@ -282,10 +367,32 @@ void ProjectExplorerModel::createSourceFileNode(Node *sourceNode, const QString 
         NodeType::SourceFile,
         fileName,
         filePath,
-        parentNode);
+        parentNode,
+        iconColor);
 
     fileNode->missing = !fileInfo.exists() || !fileInfo.isFile();
 
     if (fileNode->missing)
         fileNode->toolTip = QString("%1\nFile not found").arg(filePath);
+}
+
+
+QColor ProjectExplorerModel::dialectColor(const QString &languageId, const QString &dialectId) const
+{
+    QString identifier = languageId.toUpper() + QStringLiteral("_") + dialectId.toUpper();
+
+    if (identifier == QStringLiteral("BASIC_V2"))
+        return QColor(45, 125, 210);
+
+    if (identifier == QStringLiteral("BASIC_HARE"))
+        return QColor(220, 125, 35);
+
+    unsigned int hash = 0;
+
+    for (int i = 0; i < identifier.size(); ++i)
+        hash = hash * 31 + identifier.at(i).unicode();
+
+    int hue = static_cast<int>(hash % 360);
+
+    return QColor::fromHsv(hue, 175, 210);
 }

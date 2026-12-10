@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractItemModel>
+#include <QColor>
 #include <QList>
 #include <QString>
 
@@ -49,10 +50,12 @@ private:
         QList<Node *> children;
         int row;
         bool missing = false;
+        QColor iconColor;
     };
 
-    Node *createNode(NodeType type, const QString &text, const QString &toolTip, Node *parent);
-    void createSourceFileNode(Node *sourceNode, const QString &filePath, const QString &projectDirectory);
+    Node *createNode(NodeType type, const QString &text, const QString &toolTip, Node *parent, const QColor &iconColor = QColor());
+    void createSourceFileNode(Node *sourceNode, const QString &filePath, const QString &projectDirectory, const QColor &iconColor);
+    QColor dialectColor(const QString &languageId, const QString &dialectId) const;
     void clearNodes();
 
 private:
