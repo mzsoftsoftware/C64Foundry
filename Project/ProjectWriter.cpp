@@ -1,3 +1,417 @@
 #include "ProjectWriter.h"
 
-ProjectWriter::ProjectWriter() {}
+#include "Project.h"
+
+#include <QFile>
+#include <QSaveFile>
+
+
+ProjectWriter::ProjectWriter()
+{
+}
+
+bool ProjectWriter::writeFile(const QString &fileName, const Project &project)
+{
+    m_errorMessage.clear();
+
+    QString text = writeText(project);
+
+    if (text.isEmpty())
+    {
+        return false;
+    }
+
+    QSaveFile file(fileName);
+
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+    {
+        setError(QString("Could not open project file '%1' for writing: %2").arg(fileName, file.errorString()));
+        return false;
+    }
+
+    QByteArray data = text.toUtf8();
+
+    if (file.write(data) != data.size())
+    {
+        setError(QString("Could not write project file '%1': %2").arg(fileName, file.errorString()));
+        file.cancelWriting();
+        return false;
+    }
+
+    if (!file.commit())
+    {
+        setError(QString("Could not finish writing project file '%1': %2").arg(fileName, file.errorString()));
+        return false;
+    }
+
+    return true;
+}
+
+QString ProjectWriter::writeText(const Project &project)
+{
+    m_errorMessage.clear();
+
+    QString text;
+
+    if (!writeProject(text, project))
+    {
+        return QString();
+    }
+
+    QStringList definedSources;
+    QStringList definedExecutables;
+    int sourceCount = 0;
+    int executableCount = 0;
+    int diskCount = 0;
+
+    for (int i = 0; i < project.declarations().size(); ++i)
+    {
+        const ProjectDeclaration &declaration = project.declarations().at(i);
+
+        if (declaration.type() == ProjectDeclarationType::Source)
+        {
+            if (!writeSource(text, project, declaration.name()))
+            {
+                return QString();
+            }
+
+            definedSources.append(declaration.name());
+            ++sourceCount;
+        }
+        else if (declaration.type() == ProjectDeclarationType::Executable)
+        {
+            if (!writeExecutable(text, project, declaration.name(), definedSources))
+            {
+                return QString();
+            }
+
+            definedExecutables.append(declaration.name());
+            ++executableCount;
+        }
+        else if (declaration.type() == ProjectDeclarationType::Disk)
+        {
+            if (!writeDisk(text, project, declaration.name(), definedExecutables))
+            {
+                return QString();
+            }
+
+            ++diskCount;
+        }
+        else
+        {
+            setError("The project contains an unknown declaration type.");
+            return QString();
+        }
+    }
+
+    if (sourceCount != project.sources().size())
+    {
+        setError("The project declaration order does not contain all source groups.");
+        return QString();
+    }
+
+    if (executableCount != project.executables().size())
+    {
+        setError("The project declaration order does not contain all executables.");
+        return QString();
+    }
+
+    if (diskCount != project.disks().size())
+    {
+        setError("The project declaration order does not contain all disks.");
+        return QString();
+    }
+
+    return text;
+}
+
+const QString &ProjectWriter::errorMessage() const
+{
+    return m_errorMessage;
+}
+
+bool ProjectWriter::writeProject(QString &text, const Project &project)
+{
+    if (project.name().isEmpty())
+    {
+        setError("The project name must not be empty.");
+        return false;
+    }
+
+    if (project.version().isEmpty())
+    {
+        setError("The project version must not be empty.");
+        return false;
+    }
+
+    text.append(QString("project(%1\n").arg(quotedValue(project.name())));
+
+    if (!appendComments(text, project.comments()))
+    {
+        return false;
+    }
+
+    text.append(QString("    VERSION %1\n").arg(quotedValue(project.version())));
+    text.append(")\n");
+
+    return true;
+}
+
+bool ProjectWriter::writeSource(QString &text, const Project &project, const QString &name)
+{
+    const ProjectSource *source = project.source(name);
+
+    if (source == nullptr)
+    {
+        setError(QString("Source group '%1' is missing from the project model.").arg(name));
+        return false;
+    }
+
+    if (!isValidIdentifier(source->name()))
+    {
+        setError(QString("Invalid source group identifier '%1'.").arg(source->name()));
+        return false;
+    }
+
+    if (!isValidIdentifier(source->languageId()) || !isValidIdentifier(source->dialectId()))
+    {
+        setError(QString("Invalid language plugin or dialect identifier in source group '%1'.").arg(name));
+        return false;
+    }
+
+    if (source->files().isEmpty())
+    {
+        setError(QString("Source group '%1' does not contain any files.").arg(name));
+        return false;
+    }
+
+    text.append(QString("add_source(%1\n").arg(source->name()));
+
+    if (!appendComments(text, source->comments()))
+    {
+        return false;
+    }
+
+    text.append(QString("    DIALECT %1 %2\n").arg(source->languageId(), source->dialectId()));
+    text.append("    FILES\n");
+
+    for (int i = 0; i < source->files().size(); ++i)
+    {
+        if (source->files().at(i).isEmpty())
+        {
+            setError(QString("Source group '%1' contains an empty file path.").arg(name));
+            return false;
+        }
+
+        text.append(QString("        %1\n").arg(quotedValue(source->files().at(i))));
+    }
+
+    text.append(")\n");
+
+    return true;
+}
+
+bool ProjectWriter::writeExecutable(QString &text, const Project &project, const QString &name, QStringList &definedSources)
+{
+    const ProjectExecutable *executable = project.executable(name);
+
+    if (executable == nullptr)
+    {
+        setError(QString("Executable '%1' is missing from the project model.").arg(name));
+        return false;
+    }
+
+    if (!isValidIdentifier(executable->name()))
+    {
+        setError(QString("Invalid executable identifier '%1'.").arg(executable->name()));
+        return false;
+    }
+
+    if (executable->output().isEmpty())
+    {
+        setError(QString("Executable '%1' has no output filename.").arg(name));
+        return false;
+    }
+
+    if (executable->sources().isEmpty())
+    {
+        setError(QString("Executable '%1' does not reference any source groups.").arg(name));
+        return false;
+    }
+
+    for (int i = 0; i < executable->sources().size(); ++i)
+    {
+        const QString &sourceName = executable->sources().at(i);
+
+        if (!isValidIdentifier(sourceName))
+        {
+            setError(QString("Invalid source group reference '%1' in executable '%2'.").arg(sourceName, name));
+            return false;
+        }
+
+        if (!definedSources.contains(sourceName))
+        {
+            setError(QString("Source group '%1' must be declared before executable '%2'.").arg(sourceName, name));
+            return false;
+        }
+    }
+
+    text.append(QString("add_executable(%1\n").arg(executable->name()));
+
+    if (!appendComments(text, executable->comments()))
+    {
+        return false;
+    }
+
+    text.append(QString("    OUTPUT %1\n").arg(quotedValue(executable->output())));
+    text.append("    SOURCES\n");
+
+    for (int i = 0; i < executable->sources().size(); ++i)
+    {
+        text.append(QString("        %1\n").arg(executable->sources().at(i)));
+    }
+
+    text.append(")\n");
+
+    return true;
+}
+
+bool ProjectWriter::writeDisk(QString &text, const Project &project, const QString &name, const QStringList &definedExecutables)
+{
+    const ProjectDisk *disk = project.disk(name);
+
+    if (disk == nullptr)
+    {
+        setError(QString("Disk '%1' is missing from the project model.").arg(name));
+        return false;
+    }
+
+    if (!isValidIdentifier(disk->name()))
+    {
+        setError(QString("Invalid disk identifier '%1'.").arg(name));
+        return false;
+    }
+
+    if (disk->output().isEmpty())
+    {
+        setError(QString("Disk '%1' has no output filename.").arg(name));
+        return false;
+    }
+
+    if (disk->executables().isEmpty() && disk->files().isEmpty())
+    {
+        setError(QString("Disk '%1' does not contain any executables or ordinary files.").arg(name));
+        return false;
+    }
+
+    for (int i = 0; i < disk->executables().size(); ++i)
+    {
+        const QString &executableName = disk->executables().at(i);
+
+        if (!isValidIdentifier(executableName))
+        {
+            setError(QString("Invalid executable reference '%1' in disk '%2'.").arg(executableName, name));
+            return false;
+        }
+
+        if (!definedExecutables.contains(executableName))
+        {
+            setError(QString("Executable '%1' must be declared before disk '%2'.").arg(executableName, name));
+            return false;
+        }
+    }
+
+    text.append(QString("add_disk(%1\n").arg(disk->name()));
+
+    if (!appendComments(text, disk->comments()))
+    {
+        return false;
+    }
+
+    text.append(QString("    OUTPUT %1\n").arg(quotedValue(disk->output())));
+
+    if (!disk->executables().isEmpty())
+    {
+        text.append("    EXECUTABLES\n");
+
+        for (int i = 0; i < disk->executables().size(); ++i)
+        {
+            text.append(QString("        %1\n").arg(disk->executables().at(i)));
+        }
+    }
+
+    if (!disk->files().isEmpty())
+    {
+        text.append("    FILES\n");
+
+        for (int i = 0; i < disk->files().size(); ++i)
+        {
+            if (disk->files().at(i).isEmpty())
+            {
+                setError(QString("Disk '%1' contains an empty file path.").arg(name));
+                return false;
+            }
+
+            text.append(QString("        %1\n").arg(quotedValue(disk->files().at(i))));
+        }
+    }
+
+    text.append(")\n");
+
+    return true;
+}
+
+bool ProjectWriter::appendComments(QString &text, const QStringList &comments)
+{
+    for (int i = 0; i < comments.size(); ++i)
+    {
+        const QString &comment = comments.at(i);
+
+        if (comment.contains('\n') || comment.contains('\r'))
+        {
+            setError("A project comment must not contain line breaks.");
+            return false;
+        }
+
+        text.append(QString("    #%1\n").arg(comment));
+    }
+
+    return true;
+}
+
+bool ProjectWriter::isValidIdentifier(const QString &value) const
+{
+    if (value.isEmpty())
+    {
+        return false;
+    }
+
+    for (int i = 0; i < value.size(); ++i)
+    {
+        QChar character = value.at(i);
+
+        if (character.isSpace() || character == '(' || character == ')' || character == '"' || character == '#')
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+QString ProjectWriter::quotedValue(const QString &value) const
+{
+    QString escapedValue = value;
+    escapedValue.replace("\\", "\\\\");
+    escapedValue.replace("\"", "\\\"");
+
+    return QString("\"%1\"").arg(escapedValue);
+}
+
+void ProjectWriter::setError(const QString &message)
+{
+    if (m_errorMessage.isEmpty())
+    {
+        m_errorMessage = message;
+    }
+}

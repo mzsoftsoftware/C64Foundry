@@ -1,4 +1,9 @@
-#ifndef PROJECTTYPES_H
-#define PROJECTTYPES_H
+#pragma once
 
-#endif // PROJECTTYPES_H
+
+enum class ProjectDeclarationType
+{
+    Source,
+    Executable,
+    Disk
+};

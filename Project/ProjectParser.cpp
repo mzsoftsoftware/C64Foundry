@@ -1,3 +1,861 @@
 #include "ProjectParser.h"
 
-ProjectParser::ProjectParser() {}
+#include "Project.h"
+
+#include <QFile>
+
+
+ProjectParser::ProjectParser()
+    : m_position(0),
+    m_endLine(1),
+    m_endColumn(1),
+    m_errorLine(0),
+    m_errorColumn(0)
+{
+}
+
+bool ProjectParser::parseFile(const QString &fileName, Project *project)
+{
+    m_errorMessage.clear();
+    m_errorLine = 0;
+    m_errorColumn = 0;
+
+    if (project == nullptr)
+    {
+        m_errorMessage = "No project object was provided.";
+        return false;
+    }
+
+    QFile file(fileName);
+
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        m_errorMessage = QString("Could not open project file '%1': %2").arg(fileName, file.errorString());
+        return false;
+    }
+
+    QString text = QString::fromUtf8(file.readAll());
+
+    return parseText(text, project);
+}
+
+bool ProjectParser::parseText(const QString &text, Project *project)
+{
+    m_errorMessage.clear();
+    m_errorLine = 0;
+    m_errorColumn = 0;
+    m_position = 0;
+
+    if (project == nullptr)
+    {
+        m_errorMessage = "No project object was provided.";
+        return false;
+    }
+
+    if (!tokenize(text))
+    {
+        return false;
+    }
+
+    Project parsedProject;
+
+    if (m_tokens.isEmpty() || currentToken().type != TokenType::Identifier || currentToken().value != "project")
+    {
+        setError("The first declaration must be project().", currentToken());
+        return false;
+    }
+
+    if (!parseProject(parsedProject))
+    {
+        return false;
+    }
+
+    while (currentToken().type != TokenType::End)
+    {
+        Token token = currentToken();
+
+        if (token.type != TokenType::Identifier)
+        {
+            setError("Expected a declaration name.", token);
+            return false;
+        }
+
+        if (token.value == "project")
+        {
+            setError("Only one project() declaration is allowed.", token);
+            return false;
+        }
+
+        if (token.value == "add_source")
+        {
+            if (!parseSource(parsedProject))
+            {
+                return false;
+            }
+        }
+        else if (token.value == "add_executable")
+        {
+            if (!parseExecutable(parsedProject))
+            {
+                return false;
+            }
+        }
+        else if (token.value == "add_disk")
+        {
+            if (!parseDisk(parsedProject))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            setError(QString("Unknown declaration '%1'.").arg(token.value), token);
+            return false;
+        }
+    }
+
+    *project = parsedProject;
+
+    return true;
+}
+
+const QString &ProjectParser::errorMessage() const
+{
+    return m_errorMessage;
+}
+
+int ProjectParser::errorLine() const
+{
+    return m_errorLine;
+}
+
+int ProjectParser::errorColumn() const
+{
+    return m_errorColumn;
+}
+
+bool ProjectParser::tokenize(const QString &text)
+{
+    m_tokens.clear();
+    m_position = 0;
+
+    int position = 0;
+    int line = 1;
+    int column = 1;
+
+    while (position < text.size())
+    {
+        QChar character = text.at(position);
+
+        if (character.isSpace())
+        {
+            if (character == '\n')
+            {
+                ++line;
+                column = 1;
+            }
+            else
+            {
+                ++column;
+            }
+
+            ++position;
+            continue;
+        }
+
+        Token token;
+        token.value.clear();
+        token.line = line;
+        token.column = column;
+
+        if (character == '#')
+        {
+            token.type = TokenType::Comment;
+            ++position;
+            ++column;
+
+            while (position < text.size() && text.at(position) != '\n')
+            {
+                token.value.append(text.at(position));
+                ++position;
+                ++column;
+            }
+
+            m_tokens.append(token);
+            continue;
+        }
+
+        if (character == '(')
+        {
+            token.type = TokenType::LeftParenthesis;
+            token.value = character;
+            m_tokens.append(token);
+            ++position;
+            ++column;
+            continue;
+        }
+
+        if (character == ')')
+        {
+            token.type = TokenType::RightParenthesis;
+            token.value = character;
+            m_tokens.append(token);
+            ++position;
+            ++column;
+            continue;
+        }
+
+        if (character == '"')
+        {
+            token.type = TokenType::String;
+            ++position;
+            ++column;
+
+            bool closed = false;
+
+            while (position < text.size())
+            {
+                character = text.at(position);
+
+                if (character == '"')
+                {
+                    ++position;
+                    ++column;
+                    closed = true;
+                    break;
+                }
+
+                if (character == '\n' || character == '\r')
+                {
+                    setError("A quoted string cannot contain a line break.", token);
+                    return false;
+                }
+
+                if (character == '\\')
+                {
+                    ++position;
+                    ++column;
+
+                    if (position >= text.size())
+                    {
+                        setError("Unexpected end of file in quoted string.", token);
+                        return false;
+                    }
+
+                    character = text.at(position);
+                }
+
+                token.value.append(character);
+                ++position;
+                ++column;
+            }
+
+            if (!closed)
+            {
+                setError("Unterminated quoted string.", token);
+                return false;
+            }
+
+            m_tokens.append(token);
+            continue;
+        }
+
+        token.type = TokenType::Identifier;
+
+        while (position < text.size())
+        {
+            character = text.at(position);
+
+            if (character.isSpace() || character == '(' || character == ')' || character == '"' || character == '#')
+            {
+                break;
+            }
+
+            token.value.append(character);
+            ++position;
+            ++column;
+        }
+
+        if (token.value.isEmpty())
+        {
+            setError("Invalid character in project file.", token);
+            return false;
+        }
+
+        m_tokens.append(token);
+    }
+
+    m_endLine = line;
+    m_endColumn = column;
+
+    Token endToken;
+    endToken.type = TokenType::End;
+    endToken.line = m_endLine;
+    endToken.column = m_endColumn;
+
+    m_tokens.append(endToken);
+
+    return true;
+}
+
+bool ProjectParser::parseProject(Project &project)
+{
+    Token declarationToken = currentToken();
+    ++m_position;
+
+    if (!expectToken(TokenType::LeftParenthesis, "'('"))
+    {
+        return false;
+    }
+
+    QStringList comments;
+
+    if (!skipComments(comments))
+    {
+        return false;
+    }
+
+    QString projectName;
+
+    if (!readValue(projectName) || projectName.isEmpty())
+    {
+        if (m_errorMessage.isEmpty())
+        {
+            setError("The project name is missing.", currentToken());
+        }
+
+        return false;
+    }
+
+    if (!skipComments(comments))
+    {
+        return false;
+    }
+
+    if (!expectIdentifier("VERSION"))
+    {
+        return false;
+    }
+
+    QString version;
+
+    if (!readValue(version) || version.isEmpty())
+    {
+        if (m_errorMessage.isEmpty())
+        {
+            setError("The project version is missing.", currentToken());
+        }
+
+        return false;
+    }
+
+    if (!skipComments(comments))
+    {
+        return false;
+    }
+
+    if (!expectToken(TokenType::RightParenthesis, "')'"))
+    {
+        return false;
+    }
+
+    project.setName(projectName);
+    project.setVersion(version);
+    project.setComments(comments);
+
+    Q_UNUSED(declarationToken)
+
+    return true;
+}
+
+bool ProjectParser::parseSource(Project &project)
+{
+    Token declarationToken = currentToken();
+    ++m_position;
+
+    if (!expectToken(TokenType::LeftParenthesis, "'('"))
+    {
+        return false;
+    }
+
+    QStringList comments;
+
+    if (!skipComments(comments))
+    {
+        return false;
+    }
+
+    QString sourceName;
+
+    if (!readValue(sourceName) || sourceName.isEmpty())
+    {
+        if (m_errorMessage.isEmpty())
+        {
+            setError("The source group name is missing.", currentToken());
+        }
+
+        return false;
+    }
+
+    if (!skipComments(comments) || !expectIdentifier("DIALECT"))
+    {
+        return false;
+    }
+
+    QString languageId;
+    QString dialectId;
+
+    if (!readValue(languageId) || languageId.isEmpty())
+    {
+        if (m_errorMessage.isEmpty())
+        {
+            setError("The language plugin ID is missing after DIALECT.", currentToken());
+        }
+
+        return false;
+    }
+
+    if (!readValue(dialectId) || dialectId.isEmpty())
+    {
+        if (m_errorMessage.isEmpty())
+        {
+            setError("The dialect ID is missing after the language plugin ID.", currentToken());
+        }
+
+        return false;
+    }
+
+    if (!skipComments(comments) || !expectIdentifier("FILES"))
+    {
+        return false;
+    }
+
+    QStringList files;
+
+    while (true)
+    {
+        if (!skipComments(comments))
+        {
+            return false;
+        }
+
+        if (currentToken().type == TokenType::RightParenthesis)
+        {
+            break;
+        }
+
+        QString filePath;
+
+        if (!readValue(filePath) || filePath.isEmpty())
+        {
+            if (m_errorMessage.isEmpty())
+            {
+                setError("Invalid file entry in FILES list.", currentToken());
+            }
+
+            return false;
+        }
+
+        files.append(filePath);
+    }
+
+    if (files.isEmpty())
+    {
+        setError("The FILES list must contain at least one file.", currentToken());
+        return false;
+    }
+
+    if (!expectToken(TokenType::RightParenthesis, "')'"))
+    {
+        return false;
+    }
+
+    ProjectSource source(sourceName, languageId, dialectId);
+    source.setFiles(files);
+    source.setComments(comments);
+
+    if (!project.addSource(source))
+    {
+        setError(QString("Duplicate or invalid source group '%1'.").arg(sourceName), declarationToken);
+        return false;
+    }
+
+    return true;
+}
+
+bool ProjectParser::parseExecutable(Project &project)
+{
+    Token declarationToken = currentToken();
+    ++m_position;
+
+    if (!expectToken(TokenType::LeftParenthesis, "'('"))
+    {
+        return false;
+    }
+
+    QStringList comments;
+
+    if (!skipComments(comments))
+    {
+        return false;
+    }
+
+    QString executableName;
+
+    if (!readValue(executableName) || executableName.isEmpty())
+    {
+        if (m_errorMessage.isEmpty())
+        {
+            setError("The executable name is missing.", currentToken());
+        }
+
+        return false;
+    }
+
+    if (!skipComments(comments) || !expectIdentifier("OUTPUT"))
+    {
+        return false;
+    }
+
+    QString output;
+
+    if (!readValue(output) || output.isEmpty())
+    {
+        if (m_errorMessage.isEmpty())
+        {
+            setError("The executable OUTPUT filename is missing.", currentToken());
+        }
+
+        return false;
+    }
+
+    if (!skipComments(comments) || !expectIdentifier("SOURCES"))
+    {
+        return false;
+    }
+
+    QStringList sources;
+
+    while (true)
+    {
+        if (!skipComments(comments))
+        {
+            return false;
+        }
+
+        if (currentToken().type == TokenType::RightParenthesis)
+        {
+            break;
+        }
+
+        if (currentToken().type != TokenType::Identifier)
+        {
+            setError("Expected a source group name in SOURCES list.", currentToken());
+            return false;
+        }
+
+        QString sourceName = currentToken().value;
+        Token sourceToken = currentToken();
+        ++m_position;
+
+        if (project.source(sourceName) == nullptr)
+        {
+            setError(QString("Source group '%1' has not been defined before this executable.").arg(sourceName), sourceToken);
+            return false;
+        }
+
+        sources.append(sourceName);
+    }
+
+    if (sources.isEmpty())
+    {
+        setError("The SOURCES list must contain at least one source group.", currentToken());
+        return false;
+    }
+
+    if (!expectToken(TokenType::RightParenthesis, "')'"))
+    {
+        return false;
+    }
+
+    ProjectExecutable executable(executableName, output);
+    executable.setSources(sources);
+    executable.setComments(comments);
+
+    if (!project.addExecutable(executable))
+    {
+        setError(QString("Duplicate or invalid executable '%1'.").arg(executableName), declarationToken);
+        return false;
+    }
+
+    return true;
+}
+
+bool ProjectParser::parseDisk(Project &project)
+{
+    Token declarationToken = currentToken();
+    ++m_position;
+
+    if (!expectToken(TokenType::LeftParenthesis, "'('"))
+    {
+        return false;
+    }
+
+    QStringList comments;
+
+    if (!skipComments(comments))
+    {
+        return false;
+    }
+
+    QString diskName;
+
+    if (!readValue(diskName) || diskName.isEmpty())
+    {
+        if (m_errorMessage.isEmpty())
+        {
+            setError("The disk name is missing.", currentToken());
+        }
+
+        return false;
+    }
+
+    if (!skipComments(comments) || !expectIdentifier("OUTPUT"))
+    {
+        return false;
+    }
+
+    QString output;
+
+    if (!readValue(output) || output.isEmpty())
+    {
+        if (m_errorMessage.isEmpty())
+        {
+            setError("The disk OUTPUT filename is missing.", currentToken());
+        }
+
+        return false;
+    }
+
+    QStringList executables;
+    QStringList files;
+    bool executablesDefined = false;
+    bool filesDefined = false;
+
+    while (true)
+    {
+        if (!skipComments(comments))
+        {
+            return false;
+        }
+
+        if (currentToken().type == TokenType::RightParenthesis)
+        {
+            break;
+        }
+
+        if (currentToken().type != TokenType::Identifier)
+        {
+            setError("Expected EXECUTABLES or FILES in disk declaration.", currentToken());
+            return false;
+        }
+
+        QString keyword = currentToken().value;
+        Token keywordToken = currentToken();
+        ++m_position;
+
+        if (keyword == "EXECUTABLES")
+        {
+            if (executablesDefined)
+            {
+                setError("The EXECUTABLES list may only be specified once.", keywordToken);
+                return false;
+            }
+
+            executablesDefined = true;
+
+            while (true)
+            {
+                if (!skipComments(comments))
+                {
+                    return false;
+                }
+
+                if (currentToken().type == TokenType::RightParenthesis ||
+                    (currentToken().type == TokenType::Identifier && currentToken().value == "FILES"))
+                {
+                    break;
+                }
+
+                if (currentToken().type != TokenType::Identifier)
+                {
+                    setError("Expected an executable name in EXECUTABLES list.", currentToken());
+                    return false;
+                }
+
+                QString executableName = currentToken().value;
+                Token executableToken = currentToken();
+                ++m_position;
+
+                if (project.executable(executableName) == nullptr)
+                {
+                    setError(QString("Executable '%1' has not been defined before this disk.").arg(executableName), executableToken);
+                    return false;
+                }
+
+                executables.append(executableName);
+            }
+        }
+        else if (keyword == "FILES")
+        {
+            if (filesDefined)
+            {
+                setError("The FILES list may only be specified once.", keywordToken);
+                return false;
+            }
+
+            filesDefined = true;
+
+            while (true)
+            {
+                if (!skipComments(comments))
+                {
+                    return false;
+                }
+
+                if (currentToken().type == TokenType::RightParenthesis ||
+                    (currentToken().type == TokenType::Identifier && currentToken().value == "EXECUTABLES"))
+                {
+                    break;
+                }
+
+                QString filePath;
+
+                if (!readValue(filePath) || filePath.isEmpty())
+                {
+                    if (m_errorMessage.isEmpty())
+                    {
+                        setError("Invalid file entry in disk FILES list.", currentToken());
+                    }
+
+                    return false;
+                }
+
+                files.append(filePath);
+            }
+        }
+        else
+        {
+            setError(QString("Unknown keyword '%1' in disk declaration.").arg(keyword), keywordToken);
+            return false;
+        }
+    }
+
+    if (executables.isEmpty() && files.isEmpty())
+    {
+        setError("A disk must contain at least one executable or ordinary file.", currentToken());
+        return false;
+    }
+
+    if (!expectToken(TokenType::RightParenthesis, "')'"))
+    {
+        return false;
+    }
+
+    ProjectDisk disk(diskName, output);
+    disk.setExecutables(executables);
+    disk.setFiles(files);
+    disk.setComments(comments);
+
+    if (!project.addDisk(disk))
+    {
+        setError(QString("Duplicate or invalid disk '%1'.").arg(diskName), declarationToken);
+        return false;
+    }
+
+    return true;
+}
+
+bool ProjectParser::skipComments(QStringList &comments)
+{
+    while (currentToken().type == TokenType::Comment)
+    {
+        comments.append(currentToken().value);
+        ++m_position;
+    }
+
+    return true;
+}
+
+bool ProjectParser::readValue(QString &value)
+{
+    Token token = currentToken();
+
+    if (token.type != TokenType::Identifier && token.type != TokenType::String)
+    {
+        setError("Expected a value.", token);
+        return false;
+    }
+
+    value = token.value;
+    ++m_position;
+
+    return true;
+}
+
+bool ProjectParser::expectIdentifier(const QString &value)
+{
+    Token token = currentToken();
+
+    if (token.type != TokenType::Identifier || token.value != value)
+    {
+        setError(QString("Expected '%1'.").arg(value), token);
+        return false;
+    }
+
+    ++m_position;
+
+    return true;
+}
+
+bool ProjectParser::expectToken(TokenType type, const QString &description)
+{
+    Token token = currentToken();
+
+    if (token.type != type)
+    {
+        setError(QString("Expected %1.").arg(description), token);
+        return false;
+    }
+
+    ++m_position;
+
+    return true;
+}
+
+ProjectParser::Token ProjectParser::currentToken() const
+{
+    if (m_position >= 0 && m_position < m_tokens.size())
+    {
+        return m_tokens.at(m_position);
+    }
+
+    Token token;
+    token.type = TokenType::End;
+    token.line = m_endLine;
+    token.column = m_endColumn;
+
+    return token;
+}
+
+void ProjectParser::setError(const QString &message, const Token &token)
+{
+    if (!m_errorMessage.isEmpty())
+    {
+        return;
+    }
+
+    m_errorMessage = message;
+    m_errorLine = token.line;
+    m_errorColumn = token.column;
+}
