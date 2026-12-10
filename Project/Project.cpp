@@ -291,7 +291,7 @@ bool Project::renameDisk(const QString &oldName, const QString &newName)
 }
 
 
-bool Project::removeSource(const QString &name)
+bool Project::removeSource(const QString &name, bool removeFromExecutables)
 {
     int sourceIndex = -1;
 
@@ -305,16 +305,19 @@ bool Project::removeSource(const QString &name)
     }
 
     if (sourceIndex < 0)
-    {
         return false;
-    }
 
     for (int i = 0; i < m_executables.size(); ++i)
     {
-        if (m_executables.at(i).sources().contains(name))
-        {
+        if (!m_executables.at(i).sources().contains(name))
+            continue;
+
+        if (!removeFromExecutables)
             return false;
-        }
+
+        QStringList sources = m_executables.at(i).sources();
+        sources.removeAll(name);
+        m_executables[i].setSources(sources);
     }
 
     m_sources.removeAt(sourceIndex);

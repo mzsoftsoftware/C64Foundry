@@ -1021,10 +1021,31 @@ void MainWindow::onProjectExplorerRemoveSource(const QString &sourceName)
     if (m_project.source(sourceName) == nullptr)
         return;
 
+    QStringList usedByExecutables;
+
+    for (int i = 0; i < m_project.executables().size(); ++i)
+    {
+        if (m_project.executables().at(i).sources().contains(sourceName))
+            usedByExecutables.append(m_project.executables().at(i).name());
+    }
+
+    QString message;
+
+    if (usedByExecutables.isEmpty())
+    {
+        message = tr("Do you really want to remove the source group '%1' from the project?").arg(sourceName);
+    }
+    else
+    {
+        message = tr("The source group '%1' is still used by the following executables:\n\n%2\n\n"
+                     "Do you want to remove it from all these executables and delete the source group?")
+                      .arg(sourceName, usedByExecutables.join(QStringLiteral("\n")));
+    }
+
     const QMessageBox::StandardButton result = QMessageBox::question(
         this,
         tr("Remove Source"),
-        tr("Do you really want to remove the source group '%1' from the project?").arg(sourceName),
+        message,
         QMessageBox::Yes | QMessageBox::No,
         QMessageBox::No);
 
@@ -1033,19 +1054,18 @@ void MainWindow::onProjectExplorerRemoveSource(const QString &sourceName)
 
     Project previousProject = m_project;
 
-    if (!m_project.removeSource(sourceName))
+    if (!m_project.removeSource(sourceName, !usedByExecutables.isEmpty()))
     {
         QMessageBox::warning(
             this,
             tr("Remove Source"),
-            tr("The source group cannot be removed because it is still used by an executable."));
+            tr("The source group could not be removed."));
 
         return;
     }
 
     saveProjectChanges(previousProject);
 }
-
 
 bool MainWindow::saveProjectChanges(const Project &previousProject)
 {

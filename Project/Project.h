@@ -41,7 +41,7 @@ public:
     bool renameExecutable(const QString &oldName, const QString &newName);
     bool renameDisk(const QString &oldName, const QString &newName);
 
-    bool removeSource(const QString &name);
+    bool removeSource(const QString &name, bool removeFromExecutables = false);
     bool removeExecutable(const QString &name);
     bool removeDisk(const QString &name);
 
