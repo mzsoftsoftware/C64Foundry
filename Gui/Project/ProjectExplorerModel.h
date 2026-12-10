@@ -6,7 +6,6 @@
 
 class Project;
 
-
 class ProjectExplorerModel : public QAbstractItemModel
 {
     Q_OBJECT
@@ -15,7 +14,7 @@ public:
     explicit ProjectExplorerModel(QObject *parent = nullptr);
     ~ProjectExplorerModel() override;
 
-    void setProject(const Project *project);
+    void setProject(const Project *project, const QString &projectDirectory = QString());
     void clear();
 
     QModelIndex index(int row, int column, const QModelIndex &parent = QModelIndex()) const override;
@@ -40,6 +39,7 @@ private:
         DiskExecutable,
         DiskFile
     };
+
     struct Node
     {
         NodeType type;
@@ -48,10 +48,11 @@ private:
         Node *parent;
         QList<Node *> children;
         int row;
+        bool missing = false;
     };
 
     Node *createNode(NodeType type, const QString &text, const QString &toolTip, Node *parent);
-    void createSourceFileNode(Node *sourceNode, const QString &filePath);
+    void createSourceFileNode(Node *sourceNode, const QString &filePath, const QString &projectDirectory);
     void clearNodes();
 
 private:

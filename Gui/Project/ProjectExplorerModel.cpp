@@ -5,6 +5,8 @@
 #include <QDir>
 #include <QStringList>
 #include <QVariant>
+#include <QColor>
+#include <QFileInfo>
 
 
 ProjectExplorerModel::ProjectExplorerModel(QObject *parent)
@@ -18,7 +20,8 @@ ProjectExplorerModel::~ProjectExplorerModel()
     clearNodes();
 }
 
-void ProjectExplorerModel::setProject(const Project *project)
+
+void ProjectExplorerModel::setProject(const Project *project, const QString &projectDirectory)
 {
     beginResetModel();
 
@@ -48,7 +51,7 @@ void ProjectExplorerModel::setProject(const Project *project)
                     projectNode);
 
                 for (int j = 0; j < source->files().size(); ++j)
-                    createSourceFileNode(sourceNode, source->files().at(j));
+                    createSourceFileNode(sourceNode, source->files().at(j), projectDirectory);
             }
             else if (declaration.type() == ProjectDeclarationType::Executable)
             {
@@ -175,6 +178,7 @@ int ProjectExplorerModel::columnCount(const QModelIndex &parentIndex) const
     return 1;
 }
 
+
 QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) const
 {
     if (!modelIndex.isValid())
@@ -190,6 +194,9 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
 
     if (role == Qt::ToolTipRole)
         return node->toolTip;
+
+    if (role == Qt::ForegroundRole && node->missing)
+        return QColor(Qt::red);
 
     return QVariant();
 }
@@ -225,7 +232,8 @@ void ProjectExplorerModel::clearNodes()
     m_root = nullptr;
 }
 
-void ProjectExplorerModel::createSourceFileNode(Node *sourceNode, const QString &filePath)
+
+void ProjectExplorerModel::createSourceFileNode(Node *sourceNode, const QString &filePath, const QString &projectDirectory)
 {
     if (sourceNode == nullptr || filePath.isEmpty())
         return;
@@ -267,5 +275,17 @@ void ProjectExplorerModel::createSourceFileNode(Node *sourceNode, const QString 
         parentNode = directoryNode;
     }
 
-    createNode(NodeType::SourceFile, fileName, filePath, parentNode);
+    QString absoluteFilePath = QDir(projectDirectory).absoluteFilePath(filePath);
+    QFileInfo fileInfo(absoluteFilePath);
+
+    Node *fileNode = createNode(
+        NodeType::SourceFile,
+        fileName,
+        filePath,
+        parentNode);
+
+    fileNode->missing = !fileInfo.exists() || !fileInfo.isFile();
+
+    if (fileNode->missing)
+        fileNode->toolTip = QString("%1\nFile not found").arg(filePath);
 }

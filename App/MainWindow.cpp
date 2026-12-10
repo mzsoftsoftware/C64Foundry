@@ -513,6 +513,7 @@ void MainWindow::onRecentProjectTriggered()
 
     loadProject(projectPath);
 }
+
 bool MainWindow::loadProject(const QString &projectPath)
 {
     Project loadedProject;
@@ -531,7 +532,9 @@ bool MainWindow::loadProject(const QString &projectPath)
     m_project = loadedProject;
     m_projectFileName = QFileInfo(projectPath).absoluteFilePath();
 
-    m_ptrProjectExplorerModel->setProject(&m_project);
+    QString projectDirectory = QFileInfo(m_projectFileName).absolutePath();
+
+    m_ptrProjectExplorerModel->setProject(&m_project, projectDirectory);
     ui->treeView_ProjectExplorer->expandAll();
 
     setWindowTitle(QString("%1 - C64Foundry").arg(m_project.name()));
