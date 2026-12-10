@@ -94,19 +94,6 @@ bool Project::addDisk(const ProjectDisk &disk)
     return true;
 }
 
-ProjectSource *Project::source(const QString &name)
-{
-    for (int i = 0; i < m_sources.size(); ++i)
-    {
-        if (m_sources.at(i).name() == name)
-        {
-            return &m_sources[i];
-        }
-    }
-
-    return nullptr;
-}
-
 const ProjectSource *Project::source(const QString &name) const
 {
     for (int i = 0; i < m_sources.size(); ++i)
@@ -114,19 +101,6 @@ const ProjectSource *Project::source(const QString &name) const
         if (m_sources.at(i).name() == name)
         {
             return &m_sources.at(i);
-        }
-    }
-
-    return nullptr;
-}
-
-ProjectExecutable *Project::executable(const QString &name)
-{
-    for (int i = 0; i < m_executables.size(); ++i)
-    {
-        if (m_executables.at(i).name() == name)
-        {
-            return &m_executables[i];
         }
     }
 
@@ -146,19 +120,6 @@ const ProjectExecutable *Project::executable(const QString &name) const
     return nullptr;
 }
 
-ProjectDisk *Project::disk(const QString &name)
-{
-    for (int i = 0; i < m_disks.size(); ++i)
-    {
-        if (m_disks.at(i).name() == name)
-        {
-            return &m_disks[i];
-        }
-    }
-
-    return nullptr;
-}
-
 const ProjectDisk *Project::disk(const QString &name) const
 {
     for (int i = 0; i < m_disks.size(); ++i)
@@ -172,25 +133,55 @@ const ProjectDisk *Project::disk(const QString &name) const
     return nullptr;
 }
 
+
 bool Project::renameSource(const QString &oldName, const QString &newName)
 {
+    if (oldName == newName)
+    {
+        return source(oldName) != nullptr;
+    }
+
     if (newName.isEmpty() || source(newName) != nullptr)
     {
         return false;
     }
 
-    ProjectSource *projectSource = source(oldName);
+    int sourceIndex = -1;
 
-    if (projectSource == nullptr)
+    for (int i = 0; i < m_sources.size(); ++i)
+    {
+        if (m_sources.at(i).name() == oldName)
+        {
+            sourceIndex = i;
+            break;
+        }
+    }
+
+    if (sourceIndex < 0)
     {
         return false;
     }
 
-    projectSource->setName(newName);
+    m_sources[sourceIndex].setName(newName);
+
+    for (int i = 0; i < m_executables.size(); ++i)
+    {
+        QStringList sources = m_executables.at(i).sources();
+
+        for (int j = 0; j < sources.size(); ++j)
+        {
+            if (sources.at(j) == oldName)
+            {
+                sources[j] = newName;
+            }
+        }
+
+        m_executables[i].setSources(sources);
+    }
 
     for (int i = 0; i < m_declarations.size(); ++i)
     {
-        if (m_declarations[i].type() == ProjectDeclarationType::Source && m_declarations[i].name() == oldName)
+        if (m_declarations.at(i).type() == ProjectDeclarationType::Source && m_declarations.at(i).name() == oldName)
         {
             m_declarations[i].setName(newName);
             break;
@@ -202,23 +193,52 @@ bool Project::renameSource(const QString &oldName, const QString &newName)
 
 bool Project::renameExecutable(const QString &oldName, const QString &newName)
 {
+    if (oldName == newName)
+    {
+        return executable(oldName) != nullptr;
+    }
+
     if (newName.isEmpty() || executable(newName) != nullptr)
     {
         return false;
     }
 
-    ProjectExecutable *projectExecutable = executable(oldName);
+    int executableIndex = -1;
 
-    if (projectExecutable == nullptr)
+    for (int i = 0; i < m_executables.size(); ++i)
+    {
+        if (m_executables.at(i).name() == oldName)
+        {
+            executableIndex = i;
+            break;
+        }
+    }
+
+    if (executableIndex < 0)
     {
         return false;
     }
 
-    projectExecutable->setName(newName);
+    m_executables[executableIndex].setName(newName);
+
+    for (int i = 0; i < m_disks.size(); ++i)
+    {
+        QStringList executables = m_disks.at(i).executables();
+
+        for (int j = 0; j < executables.size(); ++j)
+        {
+            if (executables.at(j) == oldName)
+            {
+                executables[j] = newName;
+            }
+        }
+
+        m_disks[i].setExecutables(executables);
+    }
 
     for (int i = 0; i < m_declarations.size(); ++i)
     {
-        if (m_declarations[i].type() == ProjectDeclarationType::Executable && m_declarations[i].name() == oldName)
+        if (m_declarations.at(i).type() == ProjectDeclarationType::Executable && m_declarations.at(i).name() == oldName)
         {
             m_declarations[i].setName(newName);
             break;
@@ -230,23 +250,37 @@ bool Project::renameExecutable(const QString &oldName, const QString &newName)
 
 bool Project::renameDisk(const QString &oldName, const QString &newName)
 {
+    if (oldName == newName)
+    {
+        return disk(oldName) != nullptr;
+    }
+
     if (newName.isEmpty() || disk(newName) != nullptr)
     {
         return false;
     }
 
-    ProjectDisk *projectDisk = disk(oldName);
+    int diskIndex = -1;
 
-    if (projectDisk == nullptr)
+    for (int i = 0; i < m_disks.size(); ++i)
+    {
+        if (m_disks.at(i).name() == oldName)
+        {
+            diskIndex = i;
+            break;
+        }
+    }
+
+    if (diskIndex < 0)
     {
         return false;
     }
 
-    projectDisk->setName(newName);
+    m_disks[diskIndex].setName(newName);
 
     for (int i = 0; i < m_declarations.size(); ++i)
     {
-        if (m_declarations[i].type() == ProjectDeclarationType::Disk && m_declarations[i].name() == oldName)
+        if (m_declarations.at(i).type() == ProjectDeclarationType::Disk && m_declarations.at(i).name() == oldName)
         {
             m_declarations[i].setName(newName);
             break;
@@ -256,90 +290,117 @@ bool Project::renameDisk(const QString &oldName, const QString &newName)
     return true;
 }
 
+
 bool Project::removeSource(const QString &name)
 {
+    int sourceIndex = -1;
+
     for (int i = 0; i < m_sources.size(); ++i)
     {
         if (m_sources.at(i).name() == name)
         {
-            m_sources.removeAt(i);
-
-            for (int j = 0; j < m_executables.size(); ++j)
-            {
-                QStringList sources = m_executables[j].sources();
-                sources.removeAll(name);
-                m_executables[j].setSources(sources);
-            }
-
-            for (int j = 0; j < m_declarations.size(); ++j)
-            {
-                if (m_declarations.at(j).type() == ProjectDeclarationType::Source && m_declarations.at(j).name() == name)
-                {
-                    m_declarations.removeAt(j);
-                    break;
-                }
-            }
-
-            return true;
+            sourceIndex = i;
+            break;
         }
     }
 
-    return false;
+    if (sourceIndex < 0)
+    {
+        return false;
+    }
+
+    for (int i = 0; i < m_executables.size(); ++i)
+    {
+        if (m_executables.at(i).sources().contains(name))
+        {
+            return false;
+        }
+    }
+
+    m_sources.removeAt(sourceIndex);
+
+    for (int i = 0; i < m_declarations.size(); ++i)
+    {
+        if (m_declarations.at(i).type() == ProjectDeclarationType::Source && m_declarations.at(i).name() == name)
+        {
+            m_declarations.removeAt(i);
+            break;
+        }
+    }
+
+    return true;
 }
 
 bool Project::removeExecutable(const QString &name)
 {
+    int executableIndex = -1;
+
     for (int i = 0; i < m_executables.size(); ++i)
     {
         if (m_executables.at(i).name() == name)
         {
-            m_executables.removeAt(i);
-
-            for (int j = 0; j < m_disks.size(); ++j)
-            {
-                QStringList executables = m_disks[j].executables();
-                executables.removeAll(name);
-                m_disks[j].setExecutables(executables);
-            }
-
-            for (int j = 0; j < m_declarations.size(); ++j)
-            {
-                if (m_declarations.at(j).type() == ProjectDeclarationType::Executable && m_declarations.at(j).name() == name)
-                {
-                    m_declarations.removeAt(j);
-                    break;
-                }
-            }
-
-            return true;
+            executableIndex = i;
+            break;
         }
     }
 
-    return false;
+    if (executableIndex < 0)
+    {
+        return false;
+    }
+
+    for (int i = 0; i < m_disks.size(); ++i)
+    {
+        if (m_disks.at(i).executables().contains(name))
+        {
+            return false;
+        }
+    }
+
+    m_executables.removeAt(executableIndex);
+
+    for (int i = 0; i < m_declarations.size(); ++i)
+    {
+        if (m_declarations.at(i).type() == ProjectDeclarationType::Executable && m_declarations.at(i).name() == name)
+        {
+            m_declarations.removeAt(i);
+            break;
+        }
+    }
+
+    return true;
 }
 
 bool Project::removeDisk(const QString &name)
 {
+    int diskIndex = -1;
+
     for (int i = 0; i < m_disks.size(); ++i)
     {
         if (m_disks.at(i).name() == name)
         {
-            m_disks.removeAt(i);
-
-            for (int j = 0; j < m_declarations.size(); ++j)
-            {
-                if (m_declarations.at(j).type() == ProjectDeclarationType::Disk && m_declarations.at(j).name() == name)
-                {
-                    m_declarations.removeAt(j);
-                    break;
-                }
-            }
-
-            return true;
+            diskIndex = i;
+            break;
         }
     }
 
-    return false;
+    if (diskIndex < 0)
+    {
+        return false;
+    }
+
+    m_disks.removeAt(diskIndex);
+
+    for (int i = 0; i < m_declarations.size(); ++i)
+    {
+        if (m_declarations.at(i).type() == ProjectDeclarationType::Disk && m_declarations.at(i).name() == name)
+        {
+            m_declarations.removeAt(i);
+            break;
+        }
+    }
+
+    return true;
 }
 
 QStringList Project::requiredLanguageIds() const

@@ -32,13 +32,8 @@ public:
     bool addExecutable(const ProjectExecutable &executable);
     bool addDisk(const ProjectDisk &disk);
 
-    ProjectSource *source(const QString &name);
     const ProjectSource *source(const QString &name) const;
-
-    ProjectExecutable *executable(const QString &name);
     const ProjectExecutable *executable(const QString &name) const;
-
-    ProjectDisk *disk(const QString &name);
     const ProjectDisk *disk(const QString &name) const;
 
     bool renameSource(const QString &oldName, const QString &newName);
