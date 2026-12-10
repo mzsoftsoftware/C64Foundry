@@ -2,6 +2,8 @@
 
 #include "Project/Project.h"
 
+#include <QDir>
+#include <QStringList>
 #include <QVariant>
 
 
@@ -46,9 +48,7 @@ void ProjectExplorerModel::setProject(const Project *project)
                     projectNode);
 
                 for (int j = 0; j < source->files().size(); ++j)
-                {
-                    createNode(NodeType::SourceFile, source->files().at(j), QString(), sourceNode);
-                }
+                    createSourceFileNode(sourceNode, source->files().at(j));
             }
             else if (declaration.type() == ProjectDeclarationType::Executable)
             {
@@ -223,4 +223,49 @@ void ProjectExplorerModel::clearNodes()
 
     m_nodes.clear();
     m_root = nullptr;
+}
+
+void ProjectExplorerModel::createSourceFileNode(Node *sourceNode, const QString &filePath)
+{
+    if (sourceNode == nullptr || filePath.isEmpty())
+        return;
+
+    QString normalizedPath = QDir::cleanPath(QDir::fromNativeSeparators(filePath));
+    QStringList pathParts = normalizedPath.split('/', Qt::SkipEmptyParts);
+
+    if (pathParts.isEmpty())
+        return;
+
+    QString fileName = pathParts.takeLast();
+    Node *parentNode = sourceNode;
+
+    for (int i = 0; i < pathParts.size(); ++i)
+    {
+        const QString &directoryName = pathParts.at(i);
+        Node *directoryNode = nullptr;
+
+        for (int j = 0; j < parentNode->children.size(); ++j)
+        {
+            Node *childNode = parentNode->children.at(j);
+
+            if (childNode->type == NodeType::Directory && childNode->text == directoryName)
+            {
+                directoryNode = childNode;
+                break;
+            }
+        }
+
+        if (directoryNode == nullptr)
+        {
+            directoryNode = createNode(
+                NodeType::Directory,
+                directoryName,
+                QString(),
+                parentNode);
+        }
+
+        parentNode = directoryNode;
+    }
+
+    createNode(NodeType::SourceFile, fileName, filePath, parentNode);
 }

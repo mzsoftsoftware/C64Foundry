@@ -32,6 +32,7 @@ private:
         Root,
         Project,
         Source,
+        Directory,
         SourceFile,
         Executable,
         ExecutableSource,
@@ -39,7 +40,6 @@ private:
         DiskExecutable,
         DiskFile
     };
-
     struct Node
     {
         NodeType type;
@@ -51,8 +51,10 @@ private:
     };
 
     Node *createNode(NodeType type, const QString &text, const QString &toolTip, Node *parent);
+    void createSourceFileNode(Node *sourceNode, const QString &filePath);
     void clearNodes();
 
+private:
     Node *m_root = nullptr;
     QList<Node *> m_nodes;
 };
