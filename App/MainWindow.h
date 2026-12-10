@@ -62,6 +62,7 @@ private slots:
 
     void onProjectExplorerDoubleClicked(const QModelIndex &index);
     void onSourceDocumentModificationChanged(bool modified);
+    void onSourceTabCloseRequested(int index);
 
 protected:
     void closeEvent(QCloseEvent* ptrEvent) override;
@@ -76,6 +77,8 @@ private:
     bool saveSourceFile(QPlainTextEdit *editor, bool saveAs);
     bool saveAllSourceFiles();
     void updateSourceFileActions();
+    bool maybeSaveSourceFile(QPlainTextEdit *editor);
+    bool maybeSaveAllSourceFiles();
 
     void saveWindowLayout();
     void restoreWindowLayout();

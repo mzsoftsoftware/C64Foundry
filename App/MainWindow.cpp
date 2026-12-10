@@ -12,6 +12,8 @@
 #include <QTextDocument>
 #include <QTreeView>
 #include <QSaveFile>
+#include <QPushButton>
+#include <QTabWidget>
 #include <QDebug>
 
 #include "Configuration/ConfigurationManager.h"
@@ -42,6 +44,7 @@ MainWindow::MainWindow(QWidget *parent)
     ui->setupUi(this);
 
     ui->tabWidget_Sources->clear();
+    ui->tabWidget_Sources->setTabsClosable(true);
 
     m_ptrProjectExplorerModel = new ProjectExplorerModel(this);
     ui->treeView_ProjectExplorer->setModel(m_ptrProjectExplorerModel);
@@ -51,6 +54,9 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(ui->tabWidget_Sources, &QTabWidget::currentChanged,
             this, &MainWindow::updateSourceFileActions);
+
+    connect(ui->tabWidget_Sources, &QTabWidget::tabCloseRequested,
+            this, &MainWindow::onSourceTabCloseRequested);
 
     updateSourceFileActions();
 }
@@ -341,14 +347,18 @@ void MainWindow::romSetLoaded(const bool bLoaded)
         qWarning() << "MainWindow: ROM set could not be loaded";
 }
 
-void MainWindow::closeEvent(QCloseEvent* ptrEvent)
+void MainWindow::closeEvent(QCloseEvent *ptrEvent)
 {
+    if (!maybeSaveAllSourceFiles())
+    {
+        ptrEvent->ignore();
+        return;
+    }
+
     saveWindowLayout();
 
-    QApplication::quit();
-    QMainWindow::closeEvent(ptrEvent);
+    ptrEvent->accept();
 }
-
 void MainWindow::onIECConfigurationsRestored(QSharedPointer<IECResponse> response)
 {
     if (response.isNull())
@@ -546,6 +556,16 @@ bool MainWindow::loadProject(const QString &projectPath)
         return false;
     }
 
+    if (!maybeSaveAllSourceFiles())
+        return false;
+
+    while (ui->tabWidget_Sources->count() > 0)
+    {
+        QWidget *page = ui->tabWidget_Sources->widget(0);
+        ui->tabWidget_Sources->removeTab(0);
+        delete page;
+    }
+
     m_project = loadedProject;
     m_projectFileName = QFileInfo(projectPath).absoluteFilePath();
 
@@ -557,6 +577,8 @@ bool MainWindow::loadProject(const QString &projectPath)
     setWindowTitle(QString("%1 - C64Foundry").arg(m_project.name()));
 
     addRecentProject(m_projectFileName);
+
+    updateSourceFileActions();
 
     qDebug() << "MainWindow: Project loaded:" << m_projectFileName;
 
@@ -853,4 +875,62 @@ void MainWindow::on_actionFile_SaveAs_triggered()
 void MainWindow::on_actionFile_SaveAll_triggered()
 {
     saveAllSourceFiles();
+}
+
+bool MainWindow::maybeSaveSourceFile(QPlainTextEdit *editor)
+{
+    if (editor == nullptr || !editor->document()->isModified())
+        return true;
+
+    const QString fileName = QFileInfo(editor->property("filePath").toString()).fileName();
+
+    const QMessageBox::StandardButton result = QMessageBox::warning(
+        this,
+        tr("Unsaved Changes"),
+        tr("The source file '%1' has been modified.\n\nDo you want to save your changes?").arg(fileName),
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+        QMessageBox::Save);
+
+    if (result == QMessageBox::Save)
+        return saveSourceFile(editor, false);
+
+    if (result == QMessageBox::Discard)
+        return true;
+
+    return false;
+}
+bool MainWindow::maybeSaveAllSourceFiles()
+{
+    for (int i = 0; i < ui->tabWidget_Sources->count(); ++i)
+    {
+        QPlainTextEdit *editor =
+            qobject_cast<QPlainTextEdit *>(ui->tabWidget_Sources->widget(i));
+
+        if (editor == nullptr)
+            continue;
+
+        if (!maybeSaveSourceFile(editor))
+            return false;
+    }
+
+    return true;
+}
+void MainWindow::onSourceTabCloseRequested(int index)
+{
+    if (index < 0 || index >= ui->tabWidget_Sources->count())
+        return;
+
+    QPlainTextEdit *editor =
+        qobject_cast<QPlainTextEdit *>(ui->tabWidget_Sources->widget(index));
+
+    if (editor != nullptr && !maybeSaveSourceFile(editor))
+        return;
+
+    QWidget *page = ui->tabWidget_Sources->widget(index);
+
+    ui->tabWidget_Sources->removeTab(index);
+
+    delete page;
+
+    updateSourceFileActions();
 }
