@@ -1,8 +1,5 @@
 #include "ProjectEditorController.h"
 
-#include "ProjectExplorer.h"
-#include "ProjectExplorerModel.h"
-
 #include <QAction>
 #include <QDir>
 #include <QFile>
@@ -17,6 +14,10 @@
 #include <QTextDocument>
 #include <QLineEdit>
 #include <QStringList>
+
+#include "ProjectExplorer.h"
+#include "ProjectExplorerModel.h"
+#include "Gui/Editor/CodeEditor.h"
 
 
 ProjectEditorController::ProjectEditorController(ProjectExplorer *explorer, QTabWidget *tabWidget, Project *project, QAction *saveAction, QAction *saveAsAction, QAction *saveAllAction, QWidget *dialogParent, QObject *parent)
@@ -320,7 +321,7 @@ bool ProjectEditorController::openSourceFile(const QString &filePath, const QIco
         return false;
     }
 
-    QPlainTextEdit *editor = new QPlainTextEdit(m_ptrTabWidget);
+    QPlainTextEdit *editor = new CodeEditor(m_ptrTabWidget);
     editor->setProperty("filePath", absolutePath);
     editor->setPlainText(QString::fromUtf8(fileContent));
     editor->document()->setModified(false);
@@ -337,7 +338,6 @@ bool ProjectEditorController::openSourceFile(const QString &filePath, const QIco
 
     return true;
 }
-
 
 void ProjectEditorController::onSourceDocumentModificationChanged(bool modified)
 {
