@@ -193,6 +193,7 @@ int ProjectExplorerModel::columnCount(const QModelIndex &parentIndex) const
 }
 
 
+
 QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) const
 {
     if (!modelIndex.isValid())
@@ -208,6 +209,9 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
 
     if (role == Qt::ToolTipRole)
         return node->toolTip;
+
+    if (role == Qt::UserRole && node->type == NodeType::SourceFile)
+        return node->filePath;
 
     if (role == Qt::ForegroundRole && node->missing)
         return QColor(Qt::red);
@@ -314,6 +318,7 @@ void ProjectExplorerModel::clearNodes()
 }
 
 
+
 void ProjectExplorerModel::createSourceFileNode(
     Node *sourceNode,
     const QString &filePath,
@@ -370,6 +375,7 @@ void ProjectExplorerModel::createSourceFileNode(
         parentNode,
         iconColor);
 
+    fileNode->filePath = fileInfo.absoluteFilePath();
     fileNode->missing = !fileInfo.exists() || !fileInfo.isFile();
 
     if (fileNode->missing)

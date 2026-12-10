@@ -190,8 +190,13 @@ void C64KeyboardWidget::paintEvent(QPaintEvent* ptrEvent)
 
     for (const C64KeyboardKey& key : m_layout.keys())
         key.paint(&painter);
-}
 
+    if (!isEnabled())
+    {
+        painter.resetTransform();
+        painter.fillRect(rect(), QColor(150, 150, 150, 150));
+    }
+}
 void C64KeyboardWidget::leaveEvent(QEvent* ptrEvent)
 {
     setHoveredKey(nullptr);

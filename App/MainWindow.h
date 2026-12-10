@@ -1,11 +1,13 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QModelIndex>
 #include <QSharedPointer>
 #include <QString>
 
 #include "Emulator/EmulatorRequest.h"
 #include "Emulator/EmulatorResponse.h"
+#include "Emulator/EmulatorTypes.h"
 
 #include "C64/IO/C64IODeviceRequest.h"
 #include "C64/IO/C64IODeviceResponse.h"
@@ -42,6 +44,7 @@ public:
     bool initialize();
 
 private slots:
+    void onEmulatorStateChanged(Emulator::State state);
     void onIODeviceConfigurationsRestored(QSharedPointer<C64IODeviceResponse> response);
     void onIECConfigurationsRestored(QSharedPointer<IECResponse> response);
     void onVideoFrameSourceReady(VideoFrameSource* ptrSource);
@@ -53,6 +56,9 @@ private slots:
     void on_actionFile_Exit_triggered();
     void onRecentProjectTriggered();
 
+    void onProjectExplorerDoubleClicked(const QModelIndex &index);
+    void onSourceDocumentModificationChanged(bool modified);
+
 protected:
     void closeEvent(QCloseEvent* ptrEvent) override;
 
@@ -62,6 +68,7 @@ private:
     void addRecentProject(const QString &projectPath);
 
     bool loadProject(const QString &projectPath);
+    bool openSourceFile(const QString &filePath, const QIcon &icon);
 
     void saveWindowLayout();
     void restoreWindowLayout();

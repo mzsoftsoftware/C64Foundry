@@ -46,6 +46,7 @@ private:
         NodeType type;
         QString text;
         QString toolTip;
+        QString filePath;
         Node *parent;
         QList<Node *> children;
         int row;

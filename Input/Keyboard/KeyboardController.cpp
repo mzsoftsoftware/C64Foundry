@@ -51,6 +51,8 @@ void KeyboardController::keyPressed(const int key, const quint32 nativeScanCode,
     Q_UNUSED(key);
     Q_UNUSED(modifiers);
 
+    if (!m_enabled)
+        return;
     if (autoRepeat)
         return;
 
@@ -89,6 +91,8 @@ void KeyboardController::keyReleased(const int key, const quint32 nativeScanCode
     Q_UNUSED(key);
     Q_UNUSED(modifiers);
 
+    if (!m_enabled)
+        return;
     if (autoRepeat)
         return;
 
@@ -105,6 +109,9 @@ void KeyboardController::keyReleased(const int key, const quint32 nativeScanCode
 
 void KeyboardController::virtualKeyPressed(const C64Key key)
 {
+    if (!m_enabled)
+        return;
+
     if (m_virtualPressedKeys.contains(key))
         return;
 
@@ -113,6 +120,9 @@ void KeyboardController::virtualKeyPressed(const C64Key key)
 }
 void KeyboardController::virtualKeyReleased(const C64Key key)
 {
+    if (!m_enabled)
+        return;
+
     if (!m_virtualPressedKeys.contains(key))
         return;
 
@@ -146,6 +156,9 @@ void KeyboardController::resetKeyboardState()
 
 bool KeyboardController::eventFilter(QObject* ptrObject, QEvent* ptrEvent)
 {
+    if (!m_enabled)
+        return QObject::eventFilter(ptrObject, ptrEvent);
+
     if (ptrEvent->type() == QEvent::ApplicationDeactivate)
     {
         resetPhysicalKeyboardState();
@@ -252,4 +265,19 @@ void KeyboardController::resetPhysicalKeyboardState()
         for (int index = 0; index < iterator.value(); ++index)
             releaseKey(iterator.key());
     }
+}
+
+void KeyboardController::setEnabled(bool enabled)
+{
+    if (m_enabled == enabled)
+        return;
+
+    m_enabled = enabled;
+
+    if (!m_enabled)
+        resetKeyboardState();
+}
+bool KeyboardController::isEnabled() const
+{
+    return m_enabled;
 }

@@ -7,6 +7,10 @@
 #include <QAction>
 #include <QMenu>
 #include <QFileDialog>
+#include <QFile>
+#include <QPlainTextEdit>
+#include <QTextDocument>
+#include <QTreeView>
 #include <QDebug>
 
 #include "Configuration/ConfigurationManager.h"
@@ -29,14 +33,20 @@
 #include "C64/IEC/IECSystemResponse.h"
 
 
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
 
+    ui->tabWidget_Sources->clear();
+
     m_ptrProjectExplorerModel = new ProjectExplorerModel(this);
     ui->treeView_ProjectExplorer->setModel(m_ptrProjectExplorerModel);
+
+    connect(ui->treeView_ProjectExplorer, &QTreeView::doubleClicked,
+            this, &MainWindow::onProjectExplorerDoubleClicked);
 }
 MainWindow::~MainWindow()
 {
@@ -62,14 +72,21 @@ bool MainWindow::initialize()
     if (!validateConfiguration())
         return false;
 
-    m_ptrEmulatorController = new EmulatorController(this);
+    m_ptrKeyboardController = new KeyboardController(m_ptrConfigurationManager, this);
+    qApp->installEventFilter(m_ptrKeyboardController);
 
+    connect(m_ptrKeyboardController, &KeyboardController::input,
+            m_ptrEmulatorController, &EmulatorController::input);
+
+    m_ptrEmulatorController = new EmulatorController(this);
+    connect(m_ptrEmulatorController, &EmulatorController::stateChanged,
+            this, &MainWindow::onEmulatorStateChanged);
     connect(m_ptrEmulatorController, &EmulatorController::ioDeviceRequestDone,
             this, &MainWindow::onIODeviceConfigurationsRestored);
-
     connect(m_ptrEmulatorController, &EmulatorController::iecRequestDone,
             this, &MainWindow::onIECConfigurationsRestored);
 
+    onEmulatorStateChanged(Emulator::State::PoweredOff);
     ui->dockWidgetContents_EmulatorControl->setController(m_ptrEmulatorController);
     ui->dockWidgetContents_IOControl->setController(m_ptrEmulatorController);
     ui->dockWidgetContents_IECControl->setController(m_ptrEmulatorController);
@@ -77,12 +94,6 @@ bool MainWindow::initialize()
 
     connect(m_ptrEmulatorController, &EmulatorController::videoFrameSourceReady,
             this, &MainWindow::onVideoFrameSourceReady, Qt::QueuedConnection);
-
-    m_ptrKeyboardController = new KeyboardController(m_ptrConfigurationManager, this);
-    qApp->installEventFilter(m_ptrKeyboardController);
-
-    connect(m_ptrKeyboardController, &KeyboardController::input,
-            m_ptrEmulatorController, &EmulatorController::input);
 
     ui->dockWidgetContents_VirtualKeyboard->setMode(C64KeyboardWidget::Mode::Input);
 
@@ -561,4 +572,125 @@ void MainWindow::addRecentProject(const QString &projectPath)
     settings.setValue(QStringLiteral("RecentProjects/Files"), recentProjects);
 
     setupRecentProjectsMenu();
+}
+
+void MainWindow::onProjectExplorerDoubleClicked(const QModelIndex &index)
+{
+    if (!index.isValid())
+        return;
+
+    QString filePath = index.data(Qt::UserRole).toString();
+
+    if (filePath.isEmpty())
+        return;
+
+    QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
+
+    openSourceFile(filePath, icon);
+}
+bool MainWindow::openSourceFile(const QString &filePath, const QIcon &icon)
+{
+    if (filePath.isEmpty())
+        return false;
+
+    QFileInfo fileInfo(filePath);
+
+    if (!fileInfo.exists() || !fileInfo.isFile())
+    {
+        QMessageBox::warning(
+            this,
+            tr("Source File Not Found"),
+            tr("The source file could not be found:\n%1").arg(filePath));
+
+        return false;
+    }
+
+    QString absolutePath = fileInfo.absoluteFilePath();
+
+    for (int i = 0; i < ui->tabWidget_Sources->count(); ++i)
+    {
+        QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(ui->tabWidget_Sources->widget(i));
+
+        if (editor == nullptr)
+            continue;
+
+        if (editor->property("filePath").toString() == absolutePath)
+        {
+            ui->tabWidget_Sources->setCurrentIndex(i);
+            return true;
+        }
+    }
+
+    QFile file(absolutePath);
+
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        QMessageBox::warning(
+            this,
+            tr("Source File Open Error"),
+            tr("The source file could not be opened:\n%1\n\n%2")
+                .arg(absolutePath, file.errorString()));
+
+        return false;
+    }
+
+    QByteArray fileContent = file.readAll();
+
+    if (file.error() != QFile::NoError)
+    {
+        QMessageBox::warning(
+            this,
+            tr("Source File Read Error"),
+            tr("The source file could not be read:\n%1\n\n%2")
+                .arg(absolutePath, file.errorString()));
+
+        return false;
+    }
+
+    QPlainTextEdit *editor = new QPlainTextEdit(ui->tabWidget_Sources);
+    editor->setProperty("filePath", absolutePath);
+    editor->setPlainText(QString::fromUtf8(fileContent));
+    editor->document()->setModified(false);
+
+    int tabIndex = ui->tabWidget_Sources->addTab(editor, icon, fileInfo.fileName());
+
+    ui->tabWidget_Sources->setTabToolTip(tabIndex, absolutePath);
+    ui->tabWidget_Sources->setCurrentIndex(tabIndex);
+
+    connect(editor->document(), &QTextDocument::modificationChanged,
+            this, &MainWindow::onSourceDocumentModificationChanged);
+
+    return true;
+}
+
+void MainWindow::onSourceDocumentModificationChanged(bool modified)
+{
+    QTextDocument *document = qobject_cast<QTextDocument *>(sender());
+
+    if (document == nullptr)
+        return;
+
+    for (int i = 0; i < ui->tabWidget_Sources->count(); ++i)
+    {
+        QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(ui->tabWidget_Sources->widget(i));
+
+        if (editor == nullptr || editor->document() != document)
+            continue;
+
+        QString fileName = QFileInfo(editor->property("filePath").toString()).fileName();
+
+        if (modified)
+            fileName.prepend('*');
+
+        ui->tabWidget_Sources->setTabText(i, fileName);
+        return;
+    }
+}
+
+void MainWindow::onEmulatorStateChanged(Emulator::State state)
+{
+    const bool bPoweredOn = state != Emulator::State::PoweredOff;
+
+    m_ptrKeyboardController->setEnabled(bPoweredOn);
+    ui->dockWidgetContents_VirtualKeyboard->setEnabled(bPoweredOn);
 }

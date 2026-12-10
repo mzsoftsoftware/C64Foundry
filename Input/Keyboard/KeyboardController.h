@@ -17,6 +17,9 @@ public:
     explicit KeyboardController(ConfigurationManager* ptrConfigurationManager, QObject* parent);
     virtual ~KeyboardController();
 
+    void setEnabled(bool enabled);
+    bool isEnabled() const;
+
 public slots:
     void keyPressed(int key, const quint32 nativeScanCode, Qt::KeyboardModifiers modifiers, bool autoRepeat);
     void keyReleased(int key, const quint32 nativeScanCode, Qt::KeyboardModifiers modifiers, bool autoRepeat);
@@ -47,6 +50,7 @@ private:
 private:
     ConfigurationManager* m_ptrConfigurationManager = nullptr;
 
+    bool m_enabled = false;
     QHash<quint32, C64KeyboardMapping> m_mappings;
     QHash<C64Key, int> m_pressedKeys;
     QHash<C64Key, int> m_physicalPressedKeys;
