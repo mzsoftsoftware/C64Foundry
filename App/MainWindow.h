@@ -25,6 +25,7 @@ class MainWindow;
 }
 QT_END_NAMESPACE
 
+class LanguagePluginManager;
 class ConfigurationManager;
 class EmulatorController;
 class KeyboardController;
@@ -74,6 +75,7 @@ private:
 private:
     Ui::MainWindow* ui;
 
+    LanguagePluginManager *m_ptrLanguagePluginManager = nullptr;
     ConfigurationManager* m_ptrConfigurationManager = nullptr;
     EmulatorController* m_ptrEmulatorController = nullptr;
 

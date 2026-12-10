@@ -13,6 +13,7 @@ class QTabWidget;
 class QWidget;
 class QIcon;
 
+class LanguagePluginManager;
 class ProjectExplorer;
 class ProjectExplorerModel;
 
@@ -22,7 +23,7 @@ class ProjectEditorController : public QObject
     Q_OBJECT
 
 public:
-    explicit ProjectEditorController(ProjectExplorer *explorer, QTabWidget *tabWidget, Project *project, QAction *saveAction, QAction *saveAsAction, QAction *saveAllAction, QWidget *dialogParent, QObject *parent = nullptr);
+    explicit ProjectEditorController(ProjectExplorer *explorer, QTabWidget *tabWidget, Project *project, QAction *saveAction, QAction *saveAsAction, QAction *saveAllAction, QWidget *dialogParent, LanguagePluginManager *languagePluginManager, QObject *parent = nullptr);
 
     void setProjectFileName(const QString &projectFileName);
 
@@ -48,7 +49,7 @@ private:
     bool saveProjectChanges(const Project &previousProject);
     void refreshProjectExplorer();
 
-    bool openSourceFile(const QString &filePath, const QIcon &icon);
+    bool openSourceFile(const QString &filePath, const QIcon &icon, const QString &languageId, const QString &dialectId);
     bool saveSourceFile(QPlainTextEdit *editor, bool saveAs);
     bool saveAllSourceFiles();
     bool maybeSaveSourceFile(QPlainTextEdit *editor);
@@ -59,6 +60,7 @@ private:
     QTabWidget *m_ptrTabWidget = nullptr;
     Project *m_ptrProject = nullptr;
     QWidget *m_ptrDialogParent = nullptr;
+    LanguagePluginManager *m_ptrLanguagePluginManager = nullptr;
 
     QAction *m_ptrSaveAction = nullptr;
     QAction *m_ptrSaveAsAction = nullptr;

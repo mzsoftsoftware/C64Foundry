@@ -15,17 +15,30 @@
 #include <QLineEdit>
 #include <QStringList>
 
+#include "Language/LanguagePlugin.h"
+#include "Language/LanguagePluginManager.h"
 #include "ProjectExplorer.h"
 #include "ProjectExplorerModel.h"
 #include "Gui/Editor/CodeEditor.h"
 
 
-ProjectEditorController::ProjectEditorController(ProjectExplorer *explorer, QTabWidget *tabWidget, Project *project, QAction *saveAction, QAction *saveAsAction, QAction *saveAllAction, QWidget *dialogParent, QObject *parent)
+
+ProjectEditorController::ProjectEditorController(
+    ProjectExplorer *explorer,
+    QTabWidget *tabWidget,
+    Project *project,
+    QAction *saveAction,
+    QAction *saveAsAction,
+    QAction *saveAllAction,
+    QWidget *dialogParent,
+    LanguagePluginManager *languagePluginManager,
+    QObject *parent)
     : QObject(parent)
     , m_ptrProjectExplorer(explorer)
     , m_ptrTabWidget(tabWidget)
     , m_ptrProject(project)
     , m_ptrDialogParent(dialogParent)
+    , m_ptrLanguagePluginManager(languagePluginManager)
     , m_ptrSaveAction(saveAction)
     , m_ptrSaveAsAction(saveAsAction)
     , m_ptrSaveAllAction(saveAllAction)
@@ -33,7 +46,7 @@ ProjectEditorController::ProjectEditorController(ProjectExplorer *explorer, QTab
     if (m_ptrProjectExplorer == nullptr || m_ptrTabWidget == nullptr || m_ptrProject == nullptr)
         return;
 
-    m_ptrProjectExplorerModel = new ProjectExplorerModel(this);
+    m_ptrProjectExplorerModel = new ProjectExplorerModel(m_ptrLanguagePluginManager, this);
     m_ptrProjectExplorer->setModel(m_ptrProjectExplorerModel);
 
     m_ptrTabWidget->clear();
@@ -246,6 +259,7 @@ void ProjectEditorController::refreshProjectExplorer()
 }
 
 
+
 void ProjectEditorController::onProjectExplorerDoubleClicked(const QModelIndex &index)
 {
     if (!index.isValid())
@@ -257,12 +271,19 @@ void ProjectEditorController::onProjectExplorerDoubleClicked(const QModelIndex &
         return;
 
     const QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
+    const QString languageId = index.data(ProjectExplorerModel::LanguageIdRole).toString();
+    const QString dialectId = index.data(ProjectExplorerModel::DialectIdRole).toString();
 
-    openSourceFile(filePath, icon);
+    openSourceFile(filePath, icon, languageId, dialectId);
 }
 
 
-bool ProjectEditorController::openSourceFile(const QString &filePath, const QIcon &icon)
+
+bool ProjectEditorController::openSourceFile(
+    const QString &filePath,
+    const QIcon &icon,
+    const QString &languageId,
+    const QString &dialectId)
 {
     if (filePath.isEmpty() || m_ptrTabWidget == nullptr)
         return false;
@@ -326,7 +347,24 @@ bool ProjectEditorController::openSourceFile(const QString &filePath, const QIco
     editor->setPlainText(QString::fromUtf8(fileContent));
     editor->document()->setModified(false);
 
-    const int tabIndex = m_ptrTabWidget->addTab(editor, icon, fileInfo.fileName());
+    QIcon tabIcon = icon;
+
+    if (m_ptrLanguagePluginManager != nullptr)
+    {
+        LanguagePlugin *plugin = m_ptrLanguagePluginManager->plugin(languageId);
+
+        if (plugin != nullptr && plugin->supportsDialect(dialectId))
+        {
+            QIcon pluginTabIcon = plugin->editorTabIcon(dialectId);
+
+            if (!pluginTabIcon.isNull())
+                tabIcon = pluginTabIcon;
+
+            plugin->createSyntaxHighlighter(dialectId, editor->document());
+        }
+    }
+
+    const int tabIndex = m_ptrTabWidget->addTab(editor, tabIcon, fileInfo.fileName());
 
     m_ptrTabWidget->setTabToolTip(tabIndex, absolutePath);
     m_ptrTabWidget->setCurrentIndex(tabIndex);

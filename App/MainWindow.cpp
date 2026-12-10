@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "ui_MainWindow.h"
 
+#include <QCoreApplication>
 #include <QSettings>
 #include <QMessageBox>
 #include <QFileInfo>
@@ -15,6 +16,8 @@
 #include <QPushButton>
 #include <QTabWidget>
 #include <QDebug>
+
+#include "Language/LanguagePluginManager.h"
 
 #include "Configuration/ConfigurationManager.h"
 #include "Configuration/C64Configuration.h"
@@ -37,11 +40,14 @@
 #include "C64/IEC/IECSystemResponse.h"
 
 
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+
+    m_ptrLanguagePluginManager = new LanguagePluginManager(this);
 
     m_ptrProjectEditorController = new ProjectEditorController(
         ui->treeView_ProjectExplorer,
@@ -51,6 +57,7 @@ MainWindow::MainWindow(QWidget *parent)
         ui->actionFile_SaveAs,
         ui->actionFile_SaveAll,
         this,
+        m_ptrLanguagePluginManager,
         this);
 }
 MainWindow::~MainWindow()
@@ -60,6 +67,7 @@ MainWindow::~MainWindow()
 
     delete ui;
 }
+
 
 bool MainWindow::initialize()
 {
@@ -73,6 +81,15 @@ bool MainWindow::initialize()
 
     connect(m_ptrConfigurationManager, &ConfigurationManager::saveErrorChanged,
             this, &MainWindow::onConfigurationSaveErrorChanged);
+
+    QStringList pluginErrors;
+
+    m_ptrLanguagePluginManager->loadPlugins(
+        QCoreApplication::applicationDirPath() + QStringLiteral("/Plugins"),
+        &pluginErrors);
+
+    for (int i = 0; i < pluginErrors.size(); ++i)
+        qWarning() << "Language plugin:" << pluginErrors.at(i);
 
     if (!validateConfiguration())
         return false;
@@ -116,7 +133,7 @@ bool MainWindow::initialize()
 
     setupRecentProjectsMenu();
     setupDockWidgetsMenu();
-    restoreWindowLayout();    
+    restoreWindowLayout();
 
     m_ptrEmulatorController->start();
 

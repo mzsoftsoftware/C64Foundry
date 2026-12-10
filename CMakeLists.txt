@@ -14,6 +14,7 @@ add_compile_options(
 
 find_package(Qt6 6.6 REQUIRED COMPONENTS
     Core
+    Gui
     Widgets
     LinguistTools
     Test
@@ -46,6 +47,25 @@ target_link_libraries(C64FoundryProject
         Qt6::Core
 )
 
+
+# -----------------------------------------------------------------------------
+# C64Foundry Language
+# -----------------------------------------------------------------------------
+add_library(C64FoundryLanguage STATIC
+    Language/LanguagePlugin.h
+    Language/LanguagePluginManager.h Language/LanguagePluginManager.cpp
+)
+
+target_include_directories(C64FoundryLanguage
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(C64FoundryLanguage
+    PUBLIC
+        Qt6::Core
+        Qt6::Gui
+)
 
 # -----------------------------------------------------------------------------
 # C64Foundry Core
@@ -226,6 +246,7 @@ set_target_properties(C64Foundry PROPERTIES
 target_link_libraries(C64Foundry
     PRIVATE
         C64FoundryProject
+        C64FoundryLanguage
         C64FoundryCore
         Qt6::Core
         Qt6::Widgets
