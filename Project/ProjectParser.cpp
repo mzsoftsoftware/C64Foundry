@@ -3,6 +3,7 @@
 #include "Project.h"
 
 #include <QFile>
+#include <QFileInfo>
 
 
 ProjectParser::ProjectParser()
@@ -26,17 +27,24 @@ bool ProjectParser::parseFile(const QString &fileName, Project *project)
         return false;
     }
 
-    QFile file(fileName);
+    const QString absoluteFilePath = QFileInfo(fileName).absoluteFilePath();
+
+    QFile file(absoluteFilePath);
 
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
     {
-        m_errorMessage = QString("Could not open project file '%1': %2").arg(fileName, file.errorString());
+        m_errorMessage = QString("Could not open project file '%1': %2").arg(absoluteFilePath, file.errorString());
         return false;
     }
 
     QString text = QString::fromUtf8(file.readAll());
 
-    return parseText(text, project);
+    if (!parseText(text, project))
+        return false;
+
+    project->setProjectFilePath(absoluteFilePath);
+
+    return true;
 }
 
 bool ProjectParser::parseText(const QString &text, Project *project)

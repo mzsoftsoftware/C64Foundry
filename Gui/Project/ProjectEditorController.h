@@ -25,10 +25,9 @@ class ProjectEditorController : public QObject
 public:
     explicit ProjectEditorController(ProjectExplorer *explorer, QTabWidget *tabWidget, Project *project, QAction *saveAction, QAction *saveAsAction, QAction *saveAllAction, QWidget *dialogParent, LanguagePluginManager *languagePluginManager, QObject *parent = nullptr);
 
-    void setProjectFileName(const QString &projectFileName);
-
     bool maybeSaveAllSourceFiles();
     bool closeAllSourceFiles();
+    void refreshProjectExplorer();
 
 private slots:
     void onAddExistingFileRequested(const QString &sourceName);
@@ -47,8 +46,6 @@ private slots:
 
 private:
     bool saveProjectChanges(const Project &previousProject);
-    void refreshProjectExplorer();
-
     bool openSourceFile(const QString &filePath, const QIcon &icon, const QString &languageId, const QString &dialectId);
     bool saveSourceFile(QPlainTextEdit *editor, bool saveAs);
     bool saveAllSourceFiles();
@@ -67,5 +64,4 @@ private:
     QAction *m_ptrSaveAllAction = nullptr;
 
     ProjectWriter m_projectWriter;
-    QString m_projectFileName;
 };

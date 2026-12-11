@@ -5,9 +5,9 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
-#include <QVariantMap>
 #include <QtPlugin>
 
+class Project;
 class QSyntaxHighlighter;
 class QTextDocument;
 
@@ -38,26 +38,6 @@ struct LanguageDialect
 };
 
 
-struct LanguageBuildSource
-{
-    QString name;
-    QString dialectId;
-    QStringList files;
-};
-
-
-struct LanguageBuildRequest
-{
-    QString executableName;
-    QString projectDirectory;
-    QString outputFilePath;
-
-    QList<LanguageBuildSource> sources;
-
-    QVariantMap executableOptions;
-};
-
-
 struct LanguageBuildResult
 {
     bool success = false;
@@ -85,10 +65,10 @@ public:
 
     virtual QSyntaxHighlighter *createSyntaxHighlighter(const QString &dialectId, QTextDocument *document) const = 0;
 
-    virtual LanguageBuildResult build(const LanguageBuildRequest &request) const = 0;
+    virtual LanguageBuildResult build(const Project &project, const QString &executableName) const = 0;
 };
 
 
-#define C64FOUNDRY_LANGUAGE_PLUGIN_IID "com.mzsoftsoftware.C64Foundry.LanguagePlugin/2.0"
+#define C64FOUNDRY_LANGUAGE_PLUGIN_IID "com.mzsoftsoftware.C64Foundry.LanguagePlugin/3.0"
 
 Q_DECLARE_INTERFACE(LanguagePlugin, C64FOUNDRY_LANGUAGE_PLUGIN_IID)

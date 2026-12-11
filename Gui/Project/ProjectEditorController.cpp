@@ -83,23 +83,13 @@ ProjectEditorController::ProjectEditorController(
 }
 
 
-void ProjectEditorController::setProjectFileName(const QString &projectFileName)
-{
-    if (projectFileName.isEmpty())
-        m_projectFileName.clear();
-    else
-        m_projectFileName = QFileInfo(projectFileName).absoluteFilePath();
-
-    refreshProjectExplorer();
-}
-
 
 void ProjectEditorController::onAddExistingFileRequested(const QString &sourceName)
 {
-    if (m_ptrProject == nullptr || m_projectFileName.isEmpty() || m_ptrProject->source(sourceName) == nullptr)
+    if (m_ptrProject == nullptr || m_ptrProject->projectFilePath().isEmpty() || m_ptrProject->source(sourceName) == nullptr)
         return;
 
-    const QString projectDirectory = QFileInfo(m_projectFileName).absolutePath();
+    const QString projectDirectory = m_ptrProject->projectDirectory();
 
     const QString filePath = QFileDialog::getOpenFileName(
         m_ptrDialogParent,
@@ -126,7 +116,6 @@ void ProjectEditorController::onAddExistingFileRequested(const QString &sourceNa
 
     saveProjectChanges(previousProject);
 }
-
 
 void ProjectEditorController::onRenameSourceRequested(const QString &sourceName)
 {
@@ -216,10 +205,12 @@ void ProjectEditorController::onRemoveSourceRequested(const QString &sourceName)
 
 bool ProjectEditorController::saveProjectChanges(const Project &previousProject)
 {
-    if (m_ptrProject == nullptr || m_projectFileName.isEmpty())
+    if (m_ptrProject == nullptr || m_ptrProject->projectFilePath().isEmpty())
         return false;
 
-    if (!m_projectWriter.writeFile(m_projectFileName, *m_ptrProject))
+    const QString projectFilePath = m_ptrProject->projectFilePath();
+
+    if (!m_projectWriter.writeFile(projectFilePath, *m_ptrProject))
     {
         const QString errorMessage = m_projectWriter.errorMessage();
 
@@ -230,7 +221,7 @@ bool ProjectEditorController::saveProjectChanges(const Project &previousProject)
             m_ptrDialogParent,
             tr("Project Save Error"),
             tr("The project file could not be saved:\n%1\n\n%2")
-                .arg(m_projectFileName, errorMessage));
+                .arg(projectFilePath, errorMessage));
 
         return false;
     }
@@ -240,25 +231,20 @@ bool ProjectEditorController::saveProjectChanges(const Project &previousProject)
     return true;
 }
 
-
 void ProjectEditorController::refreshProjectExplorer()
 {
     if (m_ptrProjectExplorerModel == nullptr)
         return;
 
-    if (m_ptrProject == nullptr || m_projectFileName.isEmpty())
+    if (m_ptrProject == nullptr || m_ptrProject->projectFilePath().isEmpty())
     {
         m_ptrProjectExplorerModel->clear();
         return;
     }
 
-    const QString projectDirectory = QFileInfo(m_projectFileName).absolutePath();
-
-    m_ptrProjectExplorerModel->setProject(m_ptrProject, projectDirectory);
+    m_ptrProjectExplorerModel->setProject(m_ptrProject, m_ptrProject->projectDirectory());
     m_ptrProjectExplorer->expandAll();
 }
-
-
 
 void ProjectEditorController::onProjectExplorerDoubleClicked(const QModelIndex &index)
 {

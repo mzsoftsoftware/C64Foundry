@@ -86,8 +86,6 @@ private:
     ProjectParser m_projectParser;
     ProjectEditorController* m_ptrProjectEditorController = nullptr;
 
-    QString m_projectFileName;
-
     C64IODeviceRequest::RequestId m_restoreIODeviceRequestId = 0;
     IECRequest::RequestId m_restoreIECRequestId = 0;
 };

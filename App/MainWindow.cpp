@@ -570,15 +570,14 @@ bool MainWindow::loadProject(const QString &projectPath)
         return false;
 
     m_project = loadedProject;
-    m_projectFileName = QFileInfo(projectPath).absoluteFilePath();
 
-    m_ptrProjectEditorController->setProjectFileName(m_projectFileName);
+    m_ptrProjectEditorController->refreshProjectExplorer();
 
     setWindowTitle(QString("%1 - C64Foundry").arg(m_project.name()));
 
-    addRecentProject(m_projectFileName);
+    addRecentProject(m_project.projectFilePath());
 
-    qDebug() << "MainWindow: Project loaded:" << m_projectFileName;
+    qDebug() << "MainWindow: Project loaded:" << m_project.projectFilePath();
 
     return true;
 }

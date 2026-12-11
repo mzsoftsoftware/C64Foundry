@@ -19,6 +19,9 @@ public:
     const QString &version() const;
     const QStringList &comments() const;
 
+    const QString &projectFilePath() const;
+    QString projectDirectory() const;
+
     const QList<ProjectSource> &sources() const;
     const QList<ProjectExecutable> &executables() const;
     const QList<ProjectDisk> &disks() const;
@@ -27,6 +30,7 @@ public:
     void setName(const QString &name);
     void setVersion(const QString &version);
     void setComments(const QStringList &comments);
+    void setProjectFilePath(const QString &projectFilePath);
 
     bool addSource(const ProjectSource &source);
     bool addSourceFile(const QString &sourceName, const QString &filePath);
@@ -52,6 +56,7 @@ private:
     QString m_name;
     QString m_version;
     QStringList m_comments;
+    QString m_projectFilePath;
 
     QList<ProjectSource> m_sources;
     QList<ProjectExecutable> m_executables;

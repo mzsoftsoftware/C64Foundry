@@ -86,9 +86,10 @@ QSyntaxHighlighter *C64FoundryBasicPlugin::createSyntaxHighlighter(const QString
 }
 
 
-LanguageBuildResult C64FoundryBasicPlugin::build(const LanguageBuildRequest &request) const
+LanguageBuildResult C64FoundryBasicPlugin::build(const Project &project, const QString &executableName) const
 {
-    Q_UNUSED(request);
+    Q_UNUSED(project);
+    Q_UNUSED(executableName);
 
     LanguageBuildResult result;
 
@@ -100,7 +101,6 @@ LanguageBuildResult C64FoundryBasicPlugin::build(const LanguageBuildRequest &req
 
     return result;
 }
-
 
 QIcon C64FoundryBasicPlugin::createDialectIcon(const QString &dialectId) const
 {

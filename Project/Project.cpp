@@ -1,8 +1,31 @@
 #include "Project.h"
 
+#include <QFileInfo>
+
 
 Project::Project()
 {
+}
+
+const QString &Project::projectFilePath() const
+{
+    return m_projectFilePath;
+}
+
+QString Project::projectDirectory() const
+{
+    if (m_projectFilePath.isEmpty())
+        return QString();
+
+    return QFileInfo(m_projectFilePath).absolutePath();
+}
+
+void Project::setProjectFilePath(const QString &projectFilePath)
+{
+    if (projectFilePath.isEmpty())
+        m_projectFilePath.clear();
+    else
+        m_projectFilePath = QFileInfo(projectFilePath).absoluteFilePath();
 }
 
 const QString &Project::name() const

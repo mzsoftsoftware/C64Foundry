@@ -26,7 +26,7 @@ public:
 
     QSyntaxHighlighter *createSyntaxHighlighter(const QString &dialectId, QTextDocument *document) const override;
 
-    LanguageBuildResult build(const LanguageBuildRequest &request) const override;
+    LanguageBuildResult build(const Project &project, const QString &executableName) const override;
 
 private:
     QIcon createDialectIcon(const QString &dialectId) const;
