@@ -27,6 +27,16 @@ const QStringList &ProjectExecutable::comments() const
     return m_comments;
 }
 
+bool ProjectExecutable::removeRem() const
+{
+    return m_removeRem;
+}
+
+const QString &ProjectExecutable::replacements() const
+{
+    return m_replacements;
+}
+
 void ProjectExecutable::setName(const QString &name)
 {
     m_name = name;
@@ -45,6 +55,16 @@ void ProjectExecutable::setSources(const QStringList &sources)
 void ProjectExecutable::setComments(const QStringList &comments)
 {
     m_comments = comments;
+}
+
+void ProjectExecutable::setRemoveRem(bool removeRem)
+{
+    m_removeRem = removeRem;
+}
+
+void ProjectExecutable::setReplacements(const QString &replacements)
+{
+    m_replacements = replacements;
 }
 
 void ProjectExecutable::addSource(const QString &sourceName)

@@ -529,8 +529,72 @@ bool ProjectParser::parseExecutable(Project &project)
         return false;
     }
 
-    if (!skipComments(comments) || !expectIdentifier("SOURCES"))
+    bool removeRem = false;
+    bool removeRemDefined = false;
+    QString replacements;
+    bool replacementsDefined = false;
+
+    while (true)
     {
+        if (!skipComments(comments))
+        {
+            return false;
+        }
+
+        if (currentToken().type != TokenType::Identifier)
+        {
+            setError("Expected REMOVE_REM, REPLACEMENTS or SOURCES in executable declaration.", currentToken());
+            return false;
+        }
+
+        if (currentToken().value == "SOURCES")
+        {
+            ++m_position;
+            break;
+        }
+
+        if (currentToken().value == "REMOVE_REM")
+        {
+            Token optionToken = currentToken();
+            ++m_position;
+
+            if (removeRemDefined)
+            {
+                setError("The REMOVE_REM option may only be specified once.", optionToken);
+                return false;
+            }
+
+            removeRem = true;
+            removeRemDefined = true;
+            continue;
+        }
+
+        if (currentToken().value == "REPLACEMENTS")
+        {
+            Token optionToken = currentToken();
+            ++m_position;
+
+            if (replacementsDefined)
+            {
+                setError("The REPLACEMENTS option may only be specified once.", optionToken);
+                return false;
+            }
+
+            if (!readValue(replacements) || replacements.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                {
+                    setError("The REPLACEMENTS filename is missing.", currentToken());
+                }
+
+                return false;
+            }
+
+            replacementsDefined = true;
+            continue;
+        }
+
+        setError("Expected REMOVE_REM, REPLACEMENTS or SOURCES in executable declaration.", currentToken());
         return false;
     }
 
@@ -579,6 +643,8 @@ bool ProjectParser::parseExecutable(Project &project)
     }
 
     ProjectExecutable executable(executableName, output);
+    executable.setRemoveRem(removeRem);
+    executable.setReplacements(replacements);
     executable.setSources(sources);
     executable.setComments(comments);
 

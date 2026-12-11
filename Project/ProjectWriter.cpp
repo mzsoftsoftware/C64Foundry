@@ -264,6 +264,17 @@ bool ProjectWriter::writeExecutable(QString &text, const Project &project, const
     }
 
     text.append(QString("    OUTPUT %1\n").arg(quotedValue(executable->output())));
+
+    if (executable->removeRem())
+    {
+        text.append("    REMOVE_REM\n");
+    }
+
+    if (!executable->replacements().isEmpty())
+    {
+        text.append(QString("    REPLACEMENTS %1\n").arg(quotedValue(executable->replacements())));
+    }
+
     text.append("    SOURCES\n");
 
     for (int i = 0; i < executable->sources().size(); ++i)
