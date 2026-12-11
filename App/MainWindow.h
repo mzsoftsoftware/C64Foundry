@@ -31,6 +31,7 @@ class EmulatorController;
 class KeyboardController;
 class VideoController;
 class ProjectEditorController;
+class ProjectBuildController;
 
 
 class MainWindow : public QMainWindow
@@ -85,6 +86,7 @@ private:
     Project m_project;
     ProjectParser m_projectParser;
     ProjectEditorController* m_ptrProjectEditorController = nullptr;
+    ProjectBuildController* m_ptrProjectBuildController = nullptr;
 
     C64IODeviceRequest::RequestId m_restoreIODeviceRequestId = 0;
     IECRequest::RequestId m_restoreIECRequestId = 0;

@@ -26,6 +26,7 @@
 
 #include "Gui/Project/ProjectExplorer.h"
 #include "Gui/Project/ProjectEditorController.h"
+#include "Gui/Project/ProjectBuildController.h"
 
 #include "Emulator/EmulatorController.h"
 #include "Input/Keyboard/KeyboardController.h"
@@ -38,6 +39,7 @@
 
 #include "C64/IEC/IECSystemRequest.h"
 #include "C64/IEC/IECSystemResponse.h"
+
 
 
 
@@ -58,6 +60,17 @@ MainWindow::MainWindow(QWidget *parent)
         ui->actionFile_SaveAll,
         this,
         m_ptrLanguagePluginManager,
+        this);
+
+    m_ptrProjectBuildController = new ProjectBuildController(
+        &m_project,
+        m_ptrLanguagePluginManager,
+        m_ptrProjectEditorController,
+        ui->actionBuild_Build,
+        ui->actionBuild_Rebuild,
+        ui->actionBuild_CancelBuild,
+        ui->tabWidget_ProjectOutput,
+        this,
         this);
 }
 MainWindow::~MainWindow()
@@ -551,6 +564,7 @@ void MainWindow::onRecentProjectTriggered()
     loadProject(projectPath);
 }
 
+
 bool MainWindow::loadProject(const QString &projectPath)
 {
     Project loadedProject;
@@ -572,6 +586,8 @@ bool MainWindow::loadProject(const QString &projectPath)
     m_project = loadedProject;
 
     m_ptrProjectEditorController->refreshProjectExplorer();
+
+    m_ptrProjectBuildController->setProjectAvailable(true);
 
     setWindowTitle(QString("%1 - C64Foundry").arg(m_project.name()));
 
