@@ -5,6 +5,9 @@
 #include <QPixmap>
 
 #include "BasicSyntaxHighlighter.h"
+#include "BasicPreProcessor.h"
+#include "BasicSyntaxChecker.h"
+#include "BasicCompiler.h"
 
 
 QString C64FoundryBasicPlugin::languageId() const
@@ -86,18 +89,33 @@ QSyntaxHighlighter *C64FoundryBasicPlugin::createSyntaxHighlighter(const QString
 }
 
 
+
 LanguageBuildResult C64FoundryBasicPlugin::build(const Project &project, const QString &executableName) const
 {
-    Q_UNUSED(project);
-    Q_UNUSED(executableName);
-
     LanguageBuildResult result;
 
-    LanguageDiagnostic diagnostic;
-    diagnostic.severity = LanguageDiagnosticSeverity::Error;
-    diagnostic.message = QStringLiteral("The BASIC build process has not been implemented yet.");
+    BasicPreProcessor preProcessor;
+    LanguageBuildResult preProcessorResult = preProcessor.process(project, executableName);
 
-    result.diagnostics.append(diagnostic);
+    result.diagnostics.append(preProcessorResult.diagnostics);
+
+    if (!preProcessorResult.success)
+        return result;
+
+    BasicSyntaxChecker syntaxChecker;
+    LanguageBuildResult syntaxResult = syntaxChecker.check(project, executableName);
+
+    result.diagnostics.append(syntaxResult.diagnostics);
+
+    if (!syntaxResult.success)
+        return result;
+
+    BasicCompiler compiler;
+    LanguageBuildResult compileResult = compiler.compile(project, executableName);
+
+    result.diagnostics.append(compileResult.diagnostics);
+    result.outputFiles = compileResult.outputFiles;
+    result.success = compileResult.success;
 
     return result;
 }
