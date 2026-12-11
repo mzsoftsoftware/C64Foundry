@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QString>
 
 class QAction;
 class QPlainTextEdit;
@@ -10,6 +11,7 @@ class QWidget;
 class LanguagePluginManager;
 class Project;
 class ProjectEditorController;
+class ProjectExplorer;
 
 
 class ProjectBuildController : public QObject
@@ -17,13 +19,17 @@ class ProjectBuildController : public QObject
     Q_OBJECT
 
 public:
-    explicit ProjectBuildController(Project *project, LanguagePluginManager *languagePluginManager, ProjectEditorController *projectEditorController, QAction *buildAction, QAction *rebuildAction, QAction *cancelBuildAction, QTabWidget *outputTabWidget, QWidget *dialogParent, QObject *parent = nullptr);
+    explicit ProjectBuildController(Project *project, LanguagePluginManager *languagePluginManager, ProjectEditorController *projectEditorController, ProjectExplorer *projectExplorer, QAction *buildAction, QAction *rebuildAction, QAction *cancelBuildAction, QTabWidget *outputTabWidget, QWidget *dialogParent, QObject *parent = nullptr);
 
     void setProjectAvailable(bool available);
 
-private:
+public slots:
+    void buildExecutable(const QString &executableName = QString());
+
+private slots:
     void onBuildTriggered();
-    void buildExecutable();
+
+private:
     void appendError(const QString &message);
 
 private:

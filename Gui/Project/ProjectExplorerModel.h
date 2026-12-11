@@ -49,7 +49,8 @@ private:
         ExecutableSource,
         Disk,
         DiskExecutable,
-        DiskFile
+        DiskFile,
+        Run
     };
 
     struct Node

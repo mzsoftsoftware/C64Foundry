@@ -28,6 +28,7 @@ ProjectExplorerModel::~ProjectExplorerModel()
 
 
 
+
 void ProjectExplorerModel::setProject(const Project *project, const QString &projectDirectory)
 {
     Q_UNUSED(projectDirectory);
@@ -136,6 +137,19 @@ void ProjectExplorerModel::setProject(const Project *project, const QString &pro
                         diskNode);
                 }
             }
+            else if (declaration.type() == ProjectDeclarationType::Run)
+            {
+                const ProjectRun *run = project->run(declaration.name());
+
+                if (run == nullptr)
+                    continue;
+
+                createNode(
+                    NodeType::Run,
+                    run->name(),
+                    QString("%1 step(s)").arg(run->steps().size()),
+                    projectNode);
+            }
         }
     }
 
@@ -243,6 +257,12 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
         if (node->type == NodeType::Source)
             return QStringLiteral("Source");
 
+        if (node->type == NodeType::Executable)
+            return QStringLiteral("Executable");
+
+        if (node->type == NodeType::Run)
+            return QStringLiteral("Run");
+
         return QString();
     }
 
@@ -289,6 +309,10 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
 
         case NodeType::Disk:
             standardPixmap = QStyle::SP_DriveHDIcon;
+            break;
+
+        case NodeType::Run:
+            standardPixmap = QStyle::SP_MediaPlay;
             break;
 
         case NodeType::Root:

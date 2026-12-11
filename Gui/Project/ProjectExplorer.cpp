@@ -24,27 +24,64 @@ void ProjectExplorer::contextMenuEvent(QContextMenuEvent *event)
     setCurrentIndex(index);
 
     const QString nodeKind = index.data(ProjectExplorerModel::NodeKindRole).toString();
+    const QString nodeName = index.data(ProjectExplorerModel::NodeNameRole).toString();
 
     if (nodeKind == QStringLiteral("Project"))
     {
         QMenu menu(this);
 
+        QAction *buildAction = menu.addAction(tr("Build"));
+        QAction *runAction = menu.addAction(tr("Run"));
+        menu.addSeparator();
         QAction *editProjectFileAction = menu.addAction(tr("Edit .prj"));
 
         QAction *selectedAction = menu.exec(event->globalPos());
 
-        if (selectedAction == editProjectFileAction)
+        if (selectedAction == buildAction)
+            emit buildRequested(QString());
+        else if (selectedAction == runAction)
+            emit runRequested(QString());
+        else if (selectedAction == editProjectFileAction)
             emit editProjectFileRequested();
 
         return;
     }
 
-    if (nodeKind != QStringLiteral("Source"))
+    if (nodeKind == QStringLiteral("Executable"))
+    {
+        if (nodeName.isEmpty())
+            return;
+
+        QMenu menu(this);
+
+        QAction *buildAction = menu.addAction(tr("Build"));
+
+        QAction *selectedAction = menu.exec(event->globalPos());
+
+        if (selectedAction == buildAction)
+            emit buildRequested(nodeName);
+
         return;
+    }
 
-    const QString sourceName = index.data(ProjectExplorerModel::NodeNameRole).toString();
+    if (nodeKind == QStringLiteral("Run"))
+    {
+        if (nodeName.isEmpty())
+            return;
 
-    if (sourceName.isEmpty())
+        QMenu menu(this);
+
+        QAction *runAction = menu.addAction(tr("Run"));
+
+        QAction *selectedAction = menu.exec(event->globalPos());
+
+        if (selectedAction == runAction)
+            emit runRequested(nodeName);
+
+        return;
+    }
+
+    if (nodeKind != QStringLiteral("Source") || nodeName.isEmpty())
         return;
 
     QMenu menu(this);
@@ -56,9 +93,9 @@ void ProjectExplorer::contextMenuEvent(QContextMenuEvent *event)
     QAction *selectedAction = menu.exec(event->globalPos());
 
     if (selectedAction == addExistingFileAction)
-        emit addExistingFileRequested(sourceName);
+        emit addExistingFileRequested(nodeName);
     else if (selectedAction == renameSourceAction)
-        emit renameSourceRequested(sourceName);
+        emit renameSourceRequested(nodeName);
     else if (selectedAction == removeSourceAction)
-        emit removeSourceRequested(sourceName);
+        emit removeSourceRequested(nodeName);
 }

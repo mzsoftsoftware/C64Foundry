@@ -27,6 +27,7 @@
 #include "Gui/Project/ProjectExplorer.h"
 #include "Gui/Project/ProjectEditorController.h"
 #include "Gui/Project/ProjectBuildController.h"
+#include "Gui/Project/ProjectRunController.h"
 
 #include "Emulator/EmulatorController.h"
 #include "Input/Keyboard/KeyboardController.h"
@@ -39,6 +40,7 @@
 
 #include "C64/IEC/IECSystemRequest.h"
 #include "C64/IEC/IECSystemResponse.h"
+
 
 
 
@@ -66,6 +68,7 @@ MainWindow::MainWindow(QWidget *parent)
         &m_project,
         m_ptrLanguagePluginManager,
         m_ptrProjectEditorController,
+        ui->treeView_ProjectExplorer,
         ui->actionBuild_Build,
         ui->actionBuild_Rebuild,
         ui->actionBuild_CancelBuild,
@@ -110,18 +113,29 @@ bool MainWindow::initialize()
     m_ptrKeyboardController = new KeyboardController(m_ptrConfigurationManager, this);
     qApp->installEventFilter(m_ptrKeyboardController);
 
+    m_ptrEmulatorController = new EmulatorController(this);
+
+    m_ptrProjectRunController = new ProjectRunController(
+        &m_project,
+        m_ptrEmulatorController,
+        ui->treeView_ProjectExplorer,
+        this,
+        this);
+
     connect(m_ptrKeyboardController, &KeyboardController::input,
             m_ptrEmulatorController, &EmulatorController::input);
 
-    m_ptrEmulatorController = new EmulatorController(this);
     connect(m_ptrEmulatorController, &EmulatorController::stateChanged,
             this, &MainWindow::onEmulatorStateChanged);
+
     connect(m_ptrEmulatorController, &EmulatorController::ioDeviceRequestDone,
             this, &MainWindow::onIODeviceConfigurationsRestored);
+
     connect(m_ptrEmulatorController, &EmulatorController::iecRequestDone,
             this, &MainWindow::onIECConfigurationsRestored);
 
     onEmulatorStateChanged(Emulator::State::PoweredOff);
+
     ui->dockWidgetContents_EmulatorControl->setController(m_ptrEmulatorController);
     ui->dockWidgetContents_IOControl->setController(m_ptrEmulatorController);
     ui->dockWidgetContents_IECControl->setController(m_ptrEmulatorController);

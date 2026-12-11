@@ -205,6 +205,7 @@ qt_add_executable(C64Foundry
     Gui/Project/ProjectExplorerModel.h Gui/Project/ProjectExplorerModel.cpp
     Gui/Project/ProjectEditorController.h Gui/Project/ProjectEditorController.cpp
     Gui/Project/ProjectBuildController.h Gui/Project/ProjectBuildController.cpp
+    Gui/Project/ProjectRunController.h Gui/Project/ProjectRunController.cpp
 
     Gui/Emulator/EmulatorControlWidget.h Gui/Emulator/EmulatorControlWidget.cpp Gui/Emulator/EmulatorControlWidget.ui
 

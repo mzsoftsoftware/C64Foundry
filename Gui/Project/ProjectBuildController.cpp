@@ -9,16 +9,19 @@
 
 #include "Language/LanguagePlugin.h"
 #include "Language/LanguagePluginManager.h"
+#include "ProjectExplorer.h"
 #include "Project/Project.h"
 #include "Project/ProjectExecutable.h"
 #include "Project/ProjectSource.h"
 #include "Gui/Project/ProjectEditorController.h"
 
 
+
 ProjectBuildController::ProjectBuildController(
     Project *project,
     LanguagePluginManager *languagePluginManager,
     ProjectEditorController *projectEditorController,
+    ProjectExplorer *projectExplorer,
     QAction *buildAction,
     QAction *rebuildAction,
     QAction *cancelBuildAction,
@@ -62,6 +65,9 @@ ProjectBuildController::ProjectBuildController(
     if (m_ptrRebuildAction != nullptr)
         connect(m_ptrRebuildAction, &QAction::triggered, this, &ProjectBuildController::onBuildTriggered);
 
+    if (projectExplorer != nullptr)
+        connect(projectExplorer, &ProjectExplorer::buildRequested, this, &ProjectBuildController::buildExecutable);
+
     if (m_ptrCancelBuildAction != nullptr)
         m_ptrCancelBuildAction->setEnabled(false);
 
@@ -80,10 +86,9 @@ void ProjectBuildController::setProjectAvailable(bool available)
         m_ptrRebuildAction->setEnabled(canBuild);
 }
 
-
 void ProjectBuildController::onBuildTriggered()
 {
-    buildExecutable();
+    buildExecutable(QString());
 }
 
 
@@ -100,7 +105,8 @@ void ProjectBuildController::appendError(const QString &message)
 }
 
 
-void ProjectBuildController::buildExecutable()
+
+void ProjectBuildController::buildExecutable(const QString &requestedExecutableName)
 {
     if (m_ptrProject == nullptr || m_ptrProject->projectFilePath().isEmpty())
         return;
@@ -132,27 +138,35 @@ void ProjectBuildController::buildExecutable()
     for (int i = 0; i < m_ptrProject->executables().size(); ++i)
         executableNames.append(m_ptrProject->executables().at(i).name());
 
-    QString executableName;
+    QString executableName = requestedExecutableName;
 
-    if (executableNames.size() == 1)
+    if (executableName.isEmpty())
     {
-        executableName = executableNames.first();
+        if (executableNames.size() == 1)
+        {
+            executableName = executableNames.first();
+        }
+        else
+        {
+            bool accepted = false;
+
+            executableName = QInputDialog::getItem(
+                m_ptrDialogParent,
+                tr("Build Executable"),
+                tr("Select the executable to build:"),
+                executableNames,
+                0,
+                false,
+                &accepted);
+
+            if (!accepted || executableName.isEmpty())
+                return;
+        }
     }
-    else
+    else if (!executableNames.contains(executableName))
     {
-        bool accepted = false;
-
-        executableName = QInputDialog::getItem(
-            m_ptrDialogParent,
-            tr("Build Executable"),
-            tr("Select the executable to build:"),
-            executableNames,
-            0,
-            false,
-            &accepted);
-
-        if (!accepted || executableName.isEmpty())
-            return;
+        appendError(tr("The selected executable '%1' does not exist in the project.").arg(executableName));
+        return;
     }
 
     if (m_ptrProjectEditorController == nullptr || !m_ptrProjectEditorController->maybeSaveAllSourceFiles())

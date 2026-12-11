@@ -13,6 +13,8 @@ public:
 
 signals:
     void editProjectFileRequested();
+    void buildRequested(const QString &executableName);
+    void runRequested(const QString &runName);
     void addExistingFileRequested(const QString &sourceName);
     void renameSourceRequested(const QString &sourceName);
     void removeSourceRequested(const QString &sourceName);
