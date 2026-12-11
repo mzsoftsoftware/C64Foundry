@@ -43,6 +43,7 @@ private:
     bool parseSource(Project &project);
     bool parseExecutable(Project &project);
     bool parseDisk(Project &project);
+    bool parseRun(Project &project);
 
     bool skipComments(QStringList &comments);
     bool readValue(QString &value);

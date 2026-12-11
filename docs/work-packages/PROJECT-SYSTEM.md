@@ -1,47 +1,38 @@
+
 # Work Package: Project System
 
-**Status:** Planned  
+**Status:** Implemented foundation; Run configuration extension in progress  
 **Priority:** Current  
 **Related:** [C64Foundry Architecture](../architecture/ARCHITECTURE.md)  
 **Project format:** [Project File Format](../architecture/PROJECT-FILE-FORMAT.md)
 
 ## 1. Goal
 
-Introduce a project system that turns C64Foundry into an integrated C64 development environment.
+The Project System provides the project model and project-file infrastructure for the integrated C64 development environment.
 
-The project system manages source files, executable targets and disk image targets. It provides the foundation for the integrated editor, language plugins, build system and ProjectExplorer.
+It manages source groups, executable targets, disk image targets and named Run configurations.
 
-The initial implementation focuses on simple BASIC projects. The architecture must allow later extensions without requiring a redesign.
+The Project System is independent of Qt Widgets and the Language plugin system. It provides the shared project representation used by the GUI and future command-line tools.
 
-## 2. Scope
+## 2. Implemented foundation
 
-### Included
+The current implementation includes:
 
-1. Establish the project file format.
-2. Implement the in-memory project model.
-3. Implement a parser that reads project files and constructs the model.
-4. Implement a writer that saves the model while preserving comments.
-5. Represent source groups, their language plugins and their dialects.
-6. Determine which language plugins are required by the project and its executable targets.
-7. Provide the project data through a Qt Model/View adapter for the ProjectExplorer.
-8. Support project editing through the ProjectExplorer.
-9. Integrate the Project area into the existing CMake application target.
-10. Integrate project open, save and recent-project handling.
+1. An in-memory project model.
+2. Project declarations with preserved declaration order.
+3. Source groups with language plugin and dialect identifiers.
+4. Executable targets with ordered source-group references.
+5. Disk targets with executable references and ordinary file lists.
+6. Project source and build directory configuration.
+7. A parser for project files.
+8. A writer that preserves declaration order and comments.
+9. Project file path handling.
+10. Source and build path resolution.
+11. ProjectExplorer integration through Qt Model/View.
+12. Project-file editing through the integrated editor.
+13. Project file reload and ProjectExplorer refresh after saving the project file.
 
-### Excluded from the initial implementation
-
-- Language plugin system and plugin implementations
-- BASIC compiler and tokenizer
-- Syntax highlighting and syntax checking
-- Build and Run pipelines
-- Build configurations
-- Source preprocessing and replacements
-- D64 image creation and modification
-- Runtime loading of HARE-BASIC
-- Project dependencies
-- Advanced project properties
-
-These features will use the project model in later work packages.
+The project file is the persistent representation. The `Project` model is the authoritative in-memory representation while a project is open.
 
 ## 3. Project file format
 
@@ -51,7 +42,15 @@ The following document is the authoritative specification and must be followed b
 
 [Project File Format](../architecture/PROJECT-FILE-FORMAT.md)
 
-The Work Package does not duplicate format syntax or parsing rules.
+The format uses the declaration names:
+
+- `project()`
+- `source()`
+- `executable()`
+- `disk()`
+- `run()`
+
+The format does not use an `add_` prefix.
 
 ## 4. Architecture
 
@@ -65,9 +64,7 @@ The GUI integration uses Qt Model/View architecture:
 
 - `Project` provides the actual project data.
 - `ProjectExplorerModel` adapts the project data to `QAbstractItemModel`.
-- `QTreeView` displays the model.
-
-The ProjectExplorer model is an adapter and does not own a separate project data structure.
+- `ProjectExplorer` displays the model and provides context-menu operations.
 
 Changes made through the ProjectExplorer are applied to the project model through defined operations.
 
@@ -75,14 +72,14 @@ Changes made through the ProjectExplorer are applied to the project model throug
 
 Each source group defines a language plugin and a dialect supported by that plugin.
 
-The project model stores both identifiers separately:
+The project model stores both identifiers separately.
 
-- Language plugin ID, for example `BASIC`.
-- Dialect ID, for example `V2` or `HARE`.
+For the current BASIC plugin:
 
-The project model can determine the language plugins required by its source groups and executable targets.
+- Plugin ID: `BASIC`
+- Dialect IDs: `V2` and `HARE`
 
-The Project System does not load or verify installed language plugins. Plugin discovery, availability and dialect compatibility are responsibilities of the Language system and the Build Engine.
+The project model does not load or verify installed language plugins. Plugin discovery, availability and dialect compatibility are responsibilities of the Language system and the language plugin.
 
 ### Executable compatibility
 
@@ -90,81 +87,145 @@ An executable may reference multiple source groups and multiple dialects.
 
 All source groups referenced by one executable must belong to the same language plugin. Different dialects of that plugin are allowed.
 
-For example, `BASIC V2` and `BASIC HARE` may be combined in one executable because both are provided by the `BASIC` plugin.
+The language plugin is responsible for the complete language-specific build process.
 
-The Build Engine is responsible for checking this compatibility before compilation.
-
-## 5. Components
+## 5. Project model
 
 | Component | Responsibility |
 |---|---|
-| `Project` | Central project data and lifecycle |
-| `ProjectSource` | Source group, language plugin, dialect and ordered file list |
-| `ProjectExecutable` | Executable target, output and ordered source references |
+| `Project` | Central project data, directories, declarations and lifecycle |
+| `ProjectSource` | Source group, language plugin, dialect, directory and ordered file list |
+| `ProjectExecutable` | Executable target, output, processing options and ordered source references |
 | `ProjectDisk` | Disk target, output, executable references and ordinary files |
+| `ProjectRun` | Named Run configuration and ordered Run operations |
+| `ProjectRunStep` | One operation in a Run configuration |
+| `ProjectDeclaration` | Declaration type, name and project-file ordering |
 | `ProjectParser` | Read project file and construct project model |
 | `ProjectWriter` | Serialize project model and preserve comments |
-| `ProjectExplorerModel` | Qt Model/View adapter |
 
-The exact class interfaces and ownership details are established during implementation.
+The Project model does not depend on Qt Widgets or on the Language plugin system.
 
-## 6. ProjectExplorer
+It does not perform builds or execute Run configurations.
 
-The ProjectExplorer is both a project view and an editing interface.
+## 6. Directories and paths
 
-Supported operations are intended to include:
+The project directory is the directory containing the `.c64prj` file.
 
-- Add, remove and rename source groups.
-- Change the language plugin and dialect of a source group.
-- Add, remove, rename and reorder source files.
-- Add, remove and rename executables.
-- Add and remove source references from executables.
-- Add, remove and rename disks.
-- Add and remove executable references on disks.
-- Add, remove and rename ordinary disk files.
-- Reorder project elements where ordering is meaningful.
-- Drag & Drop for moving and linking project elements.
+The project model provides path resolution for:
 
-Context menus provide the primary editing commands. Drag & Drop provides additional interaction.
+- Source root directory
+- Source-group directory
+- Individual source files
+- Build directory
+- Build output files
 
-Moving a source file and linking a source group to an executable are distinct operations. A source group may be referenced by multiple executables.
+`SOURCE_DIR` and `BUILD_DIR` are relative to the project directory.
+
+All build results are written below `BUILD_DIR`.
+
+There is no separate `OUTPUT_DIR` in the current project format.
+
+A future output directory may be introduced when Run operations need to produce persistent runtime artifacts such as printer output or other files.
+
+## 7. Run configurations
+
+A project may contain multiple named Run configurations.
+
+Each Run configuration stores an ordered list of operations.
+
+The initial supported operation is `LOAD_PRG`.
+
+A `LOAD_PRG` operation references a PRG file directly and resolves it relative to `BUILD_DIR`.
+
+Run configurations are independent of executable declarations. They do not assume that one executable corresponds to one particular Run configuration.
+
+`DEFAULT_RUN` optionally selects the Run configuration used by the project-level Run command.
+
+Before execution, the Run controller must validate all referenced files. If any file is missing or invalid, execution must be aborted before changing emulator state.
+
+The Run controller owns emulator interaction. The Project model only stores the Run configuration.
+
+The model is designed to allow future operation types without introducing a generic execution engine prematurely.
+
+## 8. Build and Run responsibilities
+
+The Project System stores project data. It does not implement language-specific build behavior.
+
+Each language plugin owns its complete Build implementation, including source resolution, processing, syntax checking and compilation.
+
+The general Build controller selects the executable and invokes the corresponding language plugin.
+
+The Run controller is separate from the Build controller.
+
+Build and Run are distinct actions. Running a configuration does not automatically trigger a Build.
+
+## 9. ProjectExplorer
+
+The ProjectExplorer displays the project model through the Qt Model/View architecture.
+
+It provides context-menu operations for project elements.
 
 The ProjectExplorer must reflect changes in the project model and must not become an independent source of project data.
 
-## 7. Implementation sequence
+Run configurations are represented as project nodes and can be executed individually.
 
-1. Create the Project directory and core data structures.
-2. Implement the project model and declaration ordering.
-3. Implement source language plugin and dialect information.
-4. Implement the parser, including syntax and structural reference checks.
-5. Implement comment storage and the writer.
-6. Verify reading and writing with representative project files.
-7. Add the ProjectExplorer Qt model.
-8. Connect the model to the existing ProjectExplorer widget.
-9. Implement context-menu operations.
-10. Implement Drag & Drop operations.
-11. Integrate project open, save and recent-project handling.
+The project-level Run action uses `DEFAULT_RUN`.
 
-The Project Core must be usable independently of the GUI before ProjectExplorer integration begins.
+## 10. Project file editing
 
-## 8. Acceptance criteria
+The project file can be opened from the Project context menu in an editor tab.
+
+When the project file is saved:
+
+1. The file is written.
+2. The project file is parsed again.
+3. If parsing succeeds, the in-memory project model is replaced.
+4. The ProjectExplorer is refreshed.
+5. If parsing fails, the previous project model remains active and the error is reported.
+
+This prevents an invalid project file from partially replacing the active project model.
+
+## 11. Current implementation sequence
+
+The Project foundation is implemented.
+
+The remaining Run extension is implemented in these stages:
+
+1. Add Run data structures to the Project model.
+2. Extend the parser and writer for `run()` and `DEFAULT_RUN`.
+3. Update the BasASM64 example project.
+4. Add Run nodes to ProjectExplorer.
+5. Add Run context-menu actions.
+6. Implement `ProjectRunController`.
+7. Connect the controller to the emulator while keeping MainWindow slim.
+8. Validate Run configurations with real PRG files.
+
+The Run controller must use the existing emulator controller interface and must not access emulator worker internals directly.
+
+## 12. Acceptance criteria
+
+The Project System foundation is considered implemented when:
 
 - Project files can be parsed into a complete project model.
 - The project model preserves declaration and list ordering.
 - Source groups store language plugin and dialect identifiers separately.
-- The project model can determine the language plugins required by the project and its executable targets.
-- Executables can reference multiple source groups and dialects.
+- Executables can reference multiple source groups and dialects from the same plugin.
 - Invalid project files produce useful parser errors.
 - Structural reference errors are detected.
 - Comments survive loading and saving according to the project format specification.
 - The writer produces valid project files.
-- The ProjectExplorer displays the project model without duplicating project data.
-- Project changes through the ProjectExplorer update the project model.
+- ProjectExplorer displays the project model without duplicating project data.
+- Project changes through ProjectExplorer update the project model.
 - Project files can be opened and saved through the application.
+- Saving a project file refreshes ProjectExplorer after successful parsing.
 - The Project area remains independent of Qt Widgets and the Language plugin system.
 
-## 9. Completion
+Run extension acceptance additionally requires:
 
-This Work Package is complete when all acceptance criteria have been met and the Project System is integrated into the application.
+- Multiple named Run configurations are supported.
+- `DEFAULT_RUN` is validated and persisted.
+- Run operations preserve their declared order.
+- `LOAD_PRG` resolves files relative to `BUILD_DIR`.
+- All referenced files are validated before emulator state changes.
+- The Run controller performs emulator interaction independently of MainWindow.
 
-Language plugins, Build and Run pipelines, compiler functionality and disk-image handling will be handled in separate work packages.

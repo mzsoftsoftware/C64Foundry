@@ -21,6 +21,7 @@ private:
     bool writeSource(QString &text, const Project &project, const QString &name);
     bool writeExecutable(QString &text, const Project &project, const QString &name, QStringList &definedSources);
     bool writeDisk(QString &text, const Project &project, const QString &name, const QStringList &definedExecutables);
+    bool writeRun(QString &text, const Project &project, const QString &name);
 
     bool appendComments(QString &text, const QStringList &comments);
     bool isValidIdentifier(const QString &value) const;

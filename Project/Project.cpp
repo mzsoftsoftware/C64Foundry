@@ -561,3 +561,119 @@ bool Project::addSourceFile(const QString &sourceName, const QString &filePath)
 
     return true;
 }
+
+
+const QString &Project::defaultRun() const
+{
+    return m_defaultRun;
+}
+
+void Project::setDefaultRun(const QString &defaultRun)
+{
+    m_defaultRun = defaultRun;
+}
+
+const QList<ProjectRun> &Project::runs() const
+{
+    return m_runs;
+}
+
+
+bool Project::addRun(const ProjectRun &run)
+{
+    if (run.name().isEmpty() || this->run(run.name()) != nullptr)
+        return false;
+
+    m_runs.append(run);
+    m_declarations.append(ProjectDeclaration(ProjectDeclarationType::Run, run.name()));
+
+    return true;
+}
+
+
+const ProjectRun *Project::run(const QString &name) const
+{
+    for (int i = 0; i < m_runs.size(); ++i)
+    {
+        if (m_runs.at(i).name() == name)
+            return &m_runs.at(i);
+    }
+
+    return nullptr;
+}
+
+
+bool Project::renameRun(const QString &oldName, const QString &newName)
+{
+    if (oldName == newName)
+        return run(oldName) != nullptr;
+
+    if (newName.isEmpty() || run(newName) != nullptr)
+        return false;
+
+    int runIndex = -1;
+
+    for (int i = 0; i < m_runs.size(); ++i)
+    {
+        if (m_runs.at(i).name() == oldName)
+        {
+            runIndex = i;
+            break;
+        }
+    }
+
+    if (runIndex < 0)
+        return false;
+
+    m_runs[runIndex].setName(newName);
+
+    if (m_defaultRun == oldName)
+        m_defaultRun = newName;
+
+    for (int i = 0; i < m_declarations.size(); ++i)
+    {
+        if (m_declarations.at(i).type() == ProjectDeclarationType::Run && m_declarations.at(i).name() == oldName)
+        {
+            m_declarations[i].setName(newName);
+            break;
+        }
+    }
+
+    return true;
+}
+
+
+bool Project::removeRun(const QString &name)
+{
+    int runIndex = -1;
+
+    for (int i = 0; i < m_runs.size(); ++i)
+    {
+        if (m_runs.at(i).name() == name)
+        {
+            runIndex = i;
+            break;
+        }
+    }
+
+    if (runIndex < 0)
+        return false;
+
+    m_runs.removeAt(runIndex);
+
+    if (m_defaultRun == name)
+        m_defaultRun.clear();
+
+    for (int i = 0; i < m_declarations.size(); ++i)
+    {
+        if (m_declarations.at(i).type() == ProjectDeclarationType::Run && m_declarations.at(i).name() == name)
+        {
+            m_declarations.removeAt(i);
+            break;
+        }
+    }
+
+    return true;
+}
+
+

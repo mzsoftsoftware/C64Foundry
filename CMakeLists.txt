@@ -30,9 +30,13 @@ add_library(C64FoundryProject STATIC
     Project/Project.h Project/Project.cpp
     Project/ProjectTypes.h
     Project/ProjectDeclaration.h Project/ProjectDeclaration.cpp
+
     Project/ProjectSource.h Project/ProjectSource.cpp
     Project/ProjectExecutable.h Project/ProjectExecutable.cpp
     Project/ProjectDisk.h Project/ProjectDisk.cpp
+    Project/ProjectRunStep.h Project/ProjectRunStep.cpp
+    Project/ProjectRun.h Project/ProjectRun.cpp
+
     Project/ProjectParser.h Project/ProjectParser.cpp
     Project/ProjectWriter.h Project/ProjectWriter.cpp
 )

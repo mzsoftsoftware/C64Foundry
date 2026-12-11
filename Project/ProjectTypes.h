@@ -5,5 +5,6 @@ enum class ProjectDeclarationType
 {
     Source,
     Executable,
-    Disk
+    Disk,
+    Run
 };

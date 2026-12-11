@@ -47,6 +47,7 @@ bool ProjectParser::parseFile(const QString &fileName, Project *project)
     return true;
 }
 
+
 bool ProjectParser::parseText(const QString &text, Project *project)
 {
     m_errorMessage.clear();
@@ -61,9 +62,7 @@ bool ProjectParser::parseText(const QString &text, Project *project)
     }
 
     if (!tokenize(text))
-    {
         return false;
-    }
 
     Project parsedProject;
 
@@ -74,9 +73,7 @@ bool ProjectParser::parseText(const QString &text, Project *project)
     }
 
     if (!parseProject(parsedProject))
-    {
         return false;
-    }
 
     while (currentToken().type != TokenType::End)
     {
@@ -94,32 +91,42 @@ bool ProjectParser::parseText(const QString &text, Project *project)
             return false;
         }
 
-        if (token.value == "add_source")
+        if (token.value == "source")
         {
             if (!parseSource(parsedProject))
-            {
                 return false;
-            }
         }
-        else if (token.value == "add_executable")
+        else if (token.value == "executable")
         {
             if (!parseExecutable(parsedProject))
-            {
                 return false;
-            }
         }
-        else if (token.value == "add_disk")
+        else if (token.value == "disk")
         {
             if (!parseDisk(parsedProject))
-            {
                 return false;
-            }
+        }
+        else if (token.value == "run")
+        {
+            if (!parseRun(parsedProject))
+                return false;
         }
         else
         {
             setError(QString("Unknown declaration '%1'.").arg(token.value), token);
             return false;
         }
+    }
+
+    if (!parsedProject.defaultRun().isEmpty() && parsedProject.run(parsedProject.defaultRun()) == nullptr)
+    {
+        Token token;
+        token.type = TokenType::End;
+        token.line = m_endLine;
+        token.column = m_endColumn;
+
+        setError(QString("DEFAULT_RUN references undefined Run configuration '%1'.").arg(parsedProject.defaultRun()), token);
+        return false;
     }
 
     *project = parsedProject;
@@ -306,6 +313,7 @@ bool ProjectParser::tokenize(const QString &text)
     return true;
 }
 
+
 bool ProjectParser::parseProject(Project &project)
 {
     Token declarationToken = currentToken();
@@ -332,10 +340,12 @@ bool ProjectParser::parseProject(Project &project)
     QString version;
     QString sourceDir = QStringLiteral(".");
     QString buildDir = QStringLiteral("Build");
+    QString defaultRun;
 
     bool versionDefined = false;
     bool sourceDirDefined = false;
     bool buildDirDefined = false;
+    bool defaultRunDefined = false;
 
     while (true)
     {
@@ -347,7 +357,7 @@ bool ProjectParser::parseProject(Project &project)
 
         if (currentToken().type != TokenType::Identifier)
         {
-            setError("Expected VERSION, SOURCE_DIR or BUILD_DIR in project declaration.", currentToken());
+            setError("Expected VERSION, SOURCE_DIR, BUILD_DIR or DEFAULT_RUN in project declaration.", currentToken());
             return false;
         }
 
@@ -409,6 +419,24 @@ bool ProjectParser::parseProject(Project &project)
 
             buildDirDefined = true;
         }
+        else if (keyword == "DEFAULT_RUN")
+        {
+            if (defaultRunDefined)
+            {
+                setError("The DEFAULT_RUN option may only be specified once.", keywordToken);
+                return false;
+            }
+
+            if (!readValue(defaultRun) || defaultRun.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The DEFAULT_RUN name is missing.", currentToken());
+
+                return false;
+            }
+
+            defaultRunDefined = true;
+        }
         else
         {
             setError(QString("Unknown keyword '%1' in project declaration.").arg(keyword), keywordToken);
@@ -429,6 +457,7 @@ bool ProjectParser::parseProject(Project &project)
     project.setVersion(version);
     project.setSourceDir(sourceDir);
     project.setBuildDir(buildDir);
+    project.setDefaultRun(defaultRun);
     project.setComments(comments);
 
     Q_UNUSED(declarationToken)
@@ -993,3 +1022,90 @@ void ProjectParser::setError(const QString &message, const Token &token)
     m_errorLine = token.line;
     m_errorColumn = token.column;
 }
+
+
+bool ProjectParser::parseRun(Project &project)
+{
+    Token declarationToken = currentToken();
+    ++m_position;
+
+    if (!expectToken(TokenType::LeftParenthesis, "'('"))
+        return false;
+
+    QStringList comments;
+
+    if (!skipComments(comments))
+        return false;
+
+    QString runName;
+
+    if (!readValue(runName) || runName.isEmpty())
+    {
+        if (m_errorMessage.isEmpty())
+            setError("The Run configuration name is missing.", currentToken());
+
+        return false;
+    }
+
+    ProjectRun run(runName);
+    run.setComments(comments);
+
+    while (true)
+    {
+        if (!skipComments(comments))
+            return false;
+
+        if (currentToken().type == TokenType::RightParenthesis)
+            break;
+
+        if (currentToken().type != TokenType::Identifier)
+        {
+            setError("Expected LOAD_PRG in Run declaration.", currentToken());
+            return false;
+        }
+
+        const Token stepToken = currentToken();
+        const QString stepName = currentToken().value;
+        ++m_position;
+
+        if (stepName == "LOAD_PRG")
+        {
+            QString filePath;
+
+            if (!readValue(filePath) || filePath.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The LOAD_PRG filename is missing.", currentToken());
+
+                return false;
+            }
+
+            run.addStep(ProjectRunStep(ProjectRunStepType::LoadPRG, filePath));
+        }
+        else
+        {
+            setError(QString("Unknown Run operation '%1'.").arg(stepName), stepToken);
+            return false;
+        }
+    }
+
+    if (run.steps().isEmpty())
+    {
+        setError("A Run configuration must contain at least one operation.", currentToken());
+        return false;
+    }
+
+    if (!expectToken(TokenType::RightParenthesis, "')'"))
+        return false;
+
+    run.setComments(comments);
+
+    if (!project.addRun(run))
+    {
+        setError(QString("Duplicate or invalid Run configuration '%1'.").arg(runName), declarationToken);
+        return false;
+    }
+
+    return true;
+}
+

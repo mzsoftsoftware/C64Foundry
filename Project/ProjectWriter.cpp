@@ -47,6 +47,7 @@ bool ProjectWriter::writeFile(const QString &fileName, const Project &project)
     return true;
 }
 
+
 QString ProjectWriter::writeText(const Project &project)
 {
     m_errorMessage.clear();
@@ -54,15 +55,14 @@ QString ProjectWriter::writeText(const Project &project)
     QString text;
 
     if (!writeProject(text, project))
-    {
         return QString();
-    }
 
     QStringList definedSources;
     QStringList definedExecutables;
     int sourceCount = 0;
     int executableCount = 0;
     int diskCount = 0;
+    int runCount = 0;
 
     for (int i = 0; i < project.declarations().size(); ++i)
     {
@@ -71,9 +71,7 @@ QString ProjectWriter::writeText(const Project &project)
         if (declaration.type() == ProjectDeclarationType::Source)
         {
             if (!writeSource(text, project, declaration.name()))
-            {
                 return QString();
-            }
 
             definedSources.append(declaration.name());
             ++sourceCount;
@@ -81,9 +79,7 @@ QString ProjectWriter::writeText(const Project &project)
         else if (declaration.type() == ProjectDeclarationType::Executable)
         {
             if (!writeExecutable(text, project, declaration.name(), definedSources))
-            {
                 return QString();
-            }
 
             definedExecutables.append(declaration.name());
             ++executableCount;
@@ -91,11 +87,16 @@ QString ProjectWriter::writeText(const Project &project)
         else if (declaration.type() == ProjectDeclarationType::Disk)
         {
             if (!writeDisk(text, project, declaration.name(), definedExecutables))
-            {
                 return QString();
-            }
 
             ++diskCount;
+        }
+        else if (declaration.type() == ProjectDeclarationType::Run)
+        {
+            if (!writeRun(text, project, declaration.name()))
+                return QString();
+
+            ++runCount;
         }
         else
         {
@@ -122,6 +123,18 @@ QString ProjectWriter::writeText(const Project &project)
         return QString();
     }
 
+    if (runCount != project.runs().size())
+    {
+        setError("The project declaration order does not contain all Run configurations.");
+        return QString();
+    }
+
+    if (!project.defaultRun().isEmpty() && project.run(project.defaultRun()) == nullptr)
+    {
+        setError(QString("DEFAULT_RUN references undefined Run configuration '%1'.").arg(project.defaultRun()));
+        return QString();
+    }
+
     return text;
 }
 
@@ -129,6 +142,7 @@ const QString &ProjectWriter::errorMessage() const
 {
     return m_errorMessage;
 }
+
 
 bool ProjectWriter::writeProject(QString &text, const Project &project)
 {
@@ -156,6 +170,12 @@ bool ProjectWriter::writeProject(QString &text, const Project &project)
         return false;
     }
 
+    if (!project.defaultRun().isEmpty() && !isValidIdentifier(project.defaultRun()))
+    {
+        setError("The project DEFAULT_RUN value is not a valid identifier.");
+        return false;
+    }
+
     text.append(QString("project(%1\n").arg(quotedValue(project.name())));
 
     if (!appendComments(text, project.comments()))
@@ -164,10 +184,15 @@ bool ProjectWriter::writeProject(QString &text, const Project &project)
     text.append(QString("    VERSION %1\n").arg(quotedValue(project.version())));
     text.append(QString("    SOURCE_DIR %1\n").arg(quotedValue(project.sourceDir())));
     text.append(QString("    BUILD_DIR %1\n").arg(quotedValue(project.buildDir())));
+
+    if (!project.defaultRun().isEmpty())
+        text.append(QString("    DEFAULT_RUN %1\n").arg(project.defaultRun()));
+
     text.append(")\n");
 
     return true;
 }
+
 
 bool ProjectWriter::writeSource(QString &text, const Project &project, const QString &name)
 {
@@ -197,7 +222,7 @@ bool ProjectWriter::writeSource(QString &text, const Project &project, const QSt
         return false;
     }
 
-    text.append(QString("add_source(%1\n").arg(source->name()));
+    text.append(QString("source(%1\n").arg(source->name()));
 
     if (!appendComments(text, source->comments()))
         return false;
@@ -224,6 +249,7 @@ bool ProjectWriter::writeSource(QString &text, const Project &project, const QSt
 
     return true;
 }
+
 
 bool ProjectWriter::writeExecutable(QString &text, const Project &project, const QString &name, QStringList &definedSources)
 {
@@ -270,36 +296,29 @@ bool ProjectWriter::writeExecutable(QString &text, const Project &project, const
         }
     }
 
-    text.append(QString("add_executable(%1\n").arg(executable->name()));
+    text.append(QString("executable(%1\n").arg(executable->name()));
 
     if (!appendComments(text, executable->comments()))
-    {
         return false;
-    }
 
     text.append(QString("    OUTPUT %1\n").arg(quotedValue(executable->output())));
 
     if (executable->removeRem())
-    {
         text.append("    REMOVE_REM\n");
-    }
 
     if (!executable->replacements().isEmpty())
-    {
         text.append(QString("    REPLACEMENTS %1\n").arg(quotedValue(executable->replacements())));
-    }
 
     text.append("    SOURCES\n");
 
     for (int i = 0; i < executable->sources().size(); ++i)
-    {
         text.append(QString("        %1\n").arg(executable->sources().at(i)));
-    }
 
     text.append(")\n");
 
     return true;
 }
+
 
 bool ProjectWriter::writeDisk(QString &text, const Project &project, const QString &name, const QStringList &definedExecutables)
 {
@@ -346,12 +365,10 @@ bool ProjectWriter::writeDisk(QString &text, const Project &project, const QStri
         }
     }
 
-    text.append(QString("add_disk(%1\n").arg(disk->name()));
+    text.append(QString("disk(%1\n").arg(disk->name()));
 
     if (!appendComments(text, disk->comments()))
-    {
         return false;
-    }
 
     text.append(QString("    OUTPUT %1\n").arg(quotedValue(disk->output())));
 
@@ -360,9 +377,7 @@ bool ProjectWriter::writeDisk(QString &text, const Project &project, const QStri
         text.append("    EXECUTABLES\n");
 
         for (int i = 0; i < disk->executables().size(); ++i)
-        {
             text.append(QString("        %1\n").arg(disk->executables().at(i)));
-        }
     }
 
     if (!disk->files().isEmpty())
@@ -439,4 +454,58 @@ void ProjectWriter::setError(const QString &message)
     {
         m_errorMessage = message;
     }
+}
+
+
+bool ProjectWriter::writeRun(QString &text, const Project &project, const QString &name)
+{
+    const ProjectRun *run = project.run(name);
+
+    if (run == nullptr)
+    {
+        setError(QString("Run configuration '%1' is missing from the project model.").arg(name));
+        return false;
+    }
+
+    if (!isValidIdentifier(run->name()))
+    {
+        setError(QString("Invalid Run configuration identifier '%1'.").arg(name));
+        return false;
+    }
+
+    if (run->steps().isEmpty())
+    {
+        setError(QString("Run configuration '%1' does not contain any operations.").arg(name));
+        return false;
+    }
+
+    text.append(QString("run(%1\n").arg(run->name()));
+
+    if (!appendComments(text, run->comments()))
+        return false;
+
+    for (int i = 0; i < run->steps().size(); ++i)
+    {
+        const ProjectRunStep &step = run->steps().at(i);
+
+        if (step.type() == ProjectRunStepType::LoadPRG)
+        {
+            if (step.value().isEmpty())
+            {
+                setError(QString("Run configuration '%1' contains an empty LOAD_PRG filename.").arg(name));
+                return false;
+            }
+
+            text.append(QString("    LOAD_PRG %1\n").arg(quotedValue(step.value())));
+        }
+        else
+        {
+            setError(QString("Run configuration '%1' contains an unknown operation.").arg(name));
+            return false;
+        }
+    }
+
+    text.append(")\n");
+
+    return true;
 }
