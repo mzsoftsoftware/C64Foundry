@@ -17,10 +17,18 @@ public:
 
     const QString &name() const;
     const QString &version() const;
+    const QString &sourceDir() const;
+    const QString &buildDir() const;
     const QStringList &comments() const;
 
     const QString &projectFilePath() const;
     QString projectDirectory() const;
+
+    QString sourceBaseDirectory() const;
+    QString sourceDirectory(const QString &sourceName) const;
+    QString sourceFilePath(const QString &sourceName, const QString &filePath) const;
+    QString buildDirectory() const;
+    QString buildOutputPath(const QString &outputPath) const;
 
     const QList<ProjectSource> &sources() const;
     const QList<ProjectExecutable> &executables() const;
@@ -29,6 +37,8 @@ public:
 
     void setName(const QString &name);
     void setVersion(const QString &version);
+    void setSourceDir(const QString &sourceDir);
+    void setBuildDir(const QString &buildDir);
     void setComments(const QStringList &comments);
     void setProjectFilePath(const QString &projectFilePath);
 
@@ -55,6 +65,8 @@ public:
 private:
     QString m_name;
     QString m_version;
+    QString m_sourceDir = QStringLiteral(".");
+    QString m_buildDir = QStringLiteral("Build");
     QStringList m_comments;
     QString m_projectFilePath;
 

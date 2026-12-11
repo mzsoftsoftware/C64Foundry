@@ -144,14 +144,26 @@ bool ProjectWriter::writeProject(QString &text, const Project &project)
         return false;
     }
 
-    text.append(QString("project(%1\n").arg(quotedValue(project.name())));
-
-    if (!appendComments(text, project.comments()))
+    if (project.sourceDir().isEmpty())
     {
+        setError("The project SOURCE_DIR must not be empty.");
         return false;
     }
 
+    if (project.buildDir().isEmpty())
+    {
+        setError("The project BUILD_DIR must not be empty.");
+        return false;
+    }
+
+    text.append(QString("project(%1\n").arg(quotedValue(project.name())));
+
+    if (!appendComments(text, project.comments()))
+        return false;
+
     text.append(QString("    VERSION %1\n").arg(quotedValue(project.version())));
+    text.append(QString("    SOURCE_DIR %1\n").arg(quotedValue(project.sourceDir())));
+    text.append(QString("    BUILD_DIR %1\n").arg(quotedValue(project.buildDir())));
     text.append(")\n");
 
     return true;
@@ -188,11 +200,13 @@ bool ProjectWriter::writeSource(QString &text, const Project &project, const QSt
     text.append(QString("add_source(%1\n").arg(source->name()));
 
     if (!appendComments(text, source->comments()))
-    {
         return false;
-    }
 
     text.append(QString("    DIALECT %1 %2\n").arg(source->languageId(), source->dialectId()));
+
+    if (!source->directory().isEmpty())
+        text.append(QString("    DIR %1\n").arg(quotedValue(source->directory())));
+
     text.append("    FILES\n");
 
     for (int i = 0; i < source->files().size(); ++i)

@@ -30,6 +30,7 @@ public:
     void refreshProjectExplorer();
 
 private slots:
+    void onEditProjectFileRequested();
     void onAddExistingFileRequested(const QString &sourceName);
     void onRenameSourceRequested(const QString &sourceName);
     void onRemoveSourceRequested(const QString &sourceName);
@@ -46,7 +47,9 @@ private slots:
 
 private:
     bool saveProjectChanges(const Project &previousProject);
+    bool openProjectFile();
     bool openSourceFile(const QString &filePath, const QIcon &icon, const QString &languageId, const QString &dialectId);
+    bool saveProjectFile(QPlainTextEdit *editor);
     bool saveSourceFile(QPlainTextEdit *editor, bool saveAs);
     bool saveAllSourceFiles();
     bool maybeSaveSourceFile(QPlainTextEdit *editor);

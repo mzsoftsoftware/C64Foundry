@@ -102,13 +102,9 @@
      <string>Build</string>
     </property>
     <addaction name="actionBuild_Build"/>
-    <addaction name="actionBuild_Rebuild"/>
     <addaction name="actionBuild_CancelBuild"/>
     <addaction name="separator"/>
-    <addaction name="actionBuild_CompileCurrentSource"/>
     <addaction name="actionBuild_RunProject"/>
-    <addaction name="separator"/>
-    <addaction name="actionBuild_SelectBuildConfiguration"/>
    </widget>
    <widget class="QMenu" name="menuHelp">
     <property name="title">

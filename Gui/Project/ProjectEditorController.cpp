@@ -19,8 +19,8 @@
 #include "Language/LanguagePluginManager.h"
 #include "ProjectExplorer.h"
 #include "ProjectExplorerModel.h"
+#include "Project/ProjectParser.h"
 #include "Gui/Editor/CodeEditor.h"
-
 
 
 ProjectEditorController::ProjectEditorController(
@@ -52,6 +52,9 @@ ProjectEditorController::ProjectEditorController(
     m_ptrTabWidget->clear();
     m_ptrTabWidget->setTabsClosable(true);
 
+    connect(m_ptrProjectExplorer, &ProjectExplorer::editProjectFileRequested,
+            this, &ProjectEditorController::onEditProjectFileRequested);
+
     connect(m_ptrProjectExplorer, &ProjectExplorer::addExistingFileRequested,
             this, &ProjectEditorController::onAddExistingFileRequested);
 
@@ -82,25 +85,26 @@ ProjectEditorController::ProjectEditorController(
     updateSourceFileActions();
 }
 
-
-
 void ProjectEditorController::onAddExistingFileRequested(const QString &sourceName)
 {
     if (m_ptrProject == nullptr || m_ptrProject->projectFilePath().isEmpty() || m_ptrProject->source(sourceName) == nullptr)
         return;
 
-    const QString projectDirectory = m_ptrProject->projectDirectory();
+    const QString sourceDirectory = m_ptrProject->sourceDirectory(sourceName);
+
+    if (sourceDirectory.isEmpty())
+        return;
 
     const QString filePath = QFileDialog::getOpenFileName(
         m_ptrDialogParent,
         tr("Add Existing File"),
-        projectDirectory,
+        sourceDirectory,
         tr("All Files (*)"));
 
     if (filePath.isEmpty())
         return;
 
-    const QString relativePath = QDir(projectDirectory).relativeFilePath(QFileInfo(filePath).absoluteFilePath());
+    const QString relativePath = QDir(sourceDirectory).relativeFilePath(QFileInfo(filePath).absoluteFilePath());
 
     Project previousProject = *m_ptrProject;
 
@@ -242,7 +246,7 @@ void ProjectEditorController::refreshProjectExplorer()
         return;
     }
 
-    m_ptrProjectExplorerModel->setProject(m_ptrProject, m_ptrProject->projectDirectory());
+    m_ptrProjectExplorerModel->setProject(m_ptrProject);
     m_ptrProjectExplorer->expandAll();
 }
 
@@ -395,6 +399,14 @@ bool ProjectEditorController::saveSourceFile(QPlainTextEdit *editor, bool saveAs
     if (editor == nullptr)
         return false;
 
+    if (editor->property("isProjectFile").toBool())
+    {
+        if (saveAs)
+            return false;
+
+        return saveProjectFile(editor);
+    }
+
     QString filePath = editor->property("filePath").toString();
 
     if (filePath.isEmpty())
@@ -473,7 +485,6 @@ bool ProjectEditorController::saveSourceFile(QPlainTextEdit *editor, bool saveAs
     return true;
 }
 
-
 bool ProjectEditorController::saveAllSourceFiles()
 {
     if (m_ptrTabWidget == nullptr)
@@ -483,7 +494,7 @@ bool ProjectEditorController::saveAllSourceFiles()
     {
         QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->widget(i));
 
-        if (editor == nullptr || !editor->document()->isModified())
+        if (editor == nullptr || editor->property("isProjectFile").toBool() || !editor->document()->isModified())
             continue;
 
         if (!saveSourceFile(editor, false))
@@ -495,7 +506,6 @@ bool ProjectEditorController::saveAllSourceFiles()
     return true;
 }
 
-
 void ProjectEditorController::updateSourceFileActions()
 {
     if (m_ptrTabWidget == nullptr)
@@ -503,32 +513,34 @@ void ProjectEditorController::updateSourceFileActions()
 
     QPlainTextEdit *currentEditor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->currentWidget());
 
-    bool hasModifiedDocuments = false;
+    bool hasModifiedSourceDocuments = false;
 
     for (int i = 0; i < m_ptrTabWidget->count(); ++i)
     {
         QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->widget(i));
 
-        if (editor != nullptr && editor->document()->isModified())
+        if (editor != nullptr &&
+            !editor->property("isProjectFile").toBool() &&
+            editor->document()->isModified())
         {
-            hasModifiedDocuments = true;
+            hasModifiedSourceDocuments = true;
             break;
         }
     }
 
     const bool hasCurrentEditor = currentEditor != nullptr;
     const bool currentModified = hasCurrentEditor && currentEditor->document()->isModified();
+    const bool currentIsProjectFile = hasCurrentEditor && currentEditor->property("isProjectFile").toBool();
 
     if (m_ptrSaveAction != nullptr)
         m_ptrSaveAction->setEnabled(currentModified);
 
     if (m_ptrSaveAsAction != nullptr)
-        m_ptrSaveAsAction->setEnabled(hasCurrentEditor);
+        m_ptrSaveAsAction->setEnabled(hasCurrentEditor && !currentIsProjectFile);
 
     if (m_ptrSaveAllAction != nullptr)
-        m_ptrSaveAllAction->setEnabled(hasModifiedDocuments);
+        m_ptrSaveAllAction->setEnabled(hasModifiedSourceDocuments);
 }
-
 
 void ProjectEditorController::onSaveTriggered()
 {
@@ -633,4 +645,164 @@ void ProjectEditorController::onSourceTabCloseRequested(int index)
     delete page;
 
     updateSourceFileActions();
+}
+
+void ProjectEditorController::onEditProjectFileRequested()
+{
+    openProjectFile();
+}
+
+bool ProjectEditorController::openProjectFile()
+{
+    if (m_ptrProject == nullptr || m_ptrProject->projectFilePath().isEmpty() || m_ptrTabWidget == nullptr)
+        return false;
+
+    const QString absolutePath = QFileInfo(m_ptrProject->projectFilePath()).absoluteFilePath();
+
+    for (int i = 0; i < m_ptrTabWidget->count(); ++i)
+    {
+        QPlainTextEdit *editor = qobject_cast<QPlainTextEdit *>(m_ptrTabWidget->widget(i));
+
+        if (editor == nullptr)
+            continue;
+
+        if (editor->property("filePath").toString() == absolutePath)
+        {
+            m_ptrTabWidget->setCurrentIndex(i);
+            return true;
+        }
+    }
+
+    QFile file(absolutePath);
+
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Project File Open Error"),
+            tr("The project file could not be opened:\n%1\n\n%2")
+                .arg(absolutePath, file.errorString()));
+
+        return false;
+    }
+
+    const QByteArray fileContent = file.readAll();
+
+    if (file.error() != QFile::NoError)
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Project File Read Error"),
+            tr("The project file could not be read:\n%1\n\n%2")
+                .arg(absolutePath, file.errorString()));
+
+        return false;
+    }
+
+    QPlainTextEdit *editor = new CodeEditor(m_ptrTabWidget);
+    editor->setProperty("filePath", absolutePath);
+    editor->setProperty("isProjectFile", true);
+    editor->setPlainText(QString::fromUtf8(fileContent));
+    editor->document()->setModified(false);
+
+    const int tabIndex = m_ptrTabWidget->addTab(editor, QFileInfo(absolutePath).fileName());
+
+    m_ptrTabWidget->setTabToolTip(tabIndex, absolutePath);
+    m_ptrTabWidget->setCurrentIndex(tabIndex);
+
+    connect(editor->document(), &QTextDocument::modificationChanged,
+            this, &ProjectEditorController::onSourceDocumentModificationChanged);
+
+    updateSourceFileActions();
+
+    return true;
+}
+
+bool ProjectEditorController::saveProjectFile(QPlainTextEdit *editor)
+{
+    if (editor == nullptr || m_ptrProject == nullptr)
+        return false;
+
+    const QString filePath = editor->property("filePath").toString();
+
+    if (filePath.isEmpty())
+        return false;
+
+    QSaveFile file(filePath);
+
+    if (!file.open(QIODevice::WriteOnly))
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Project File Save Error"),
+            tr("The project file could not be saved:\n%1\n\n%2")
+                .arg(filePath, file.errorString()));
+
+        return false;
+    }
+
+    const QByteArray fileContent = editor->toPlainText().toUtf8();
+
+    if (file.write(fileContent) != fileContent.size())
+    {
+        const QString error = file.errorString();
+        file.cancelWriting();
+
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Project File Save Error"),
+            tr("The project file could not be written:\n%1\n\n%2")
+                .arg(filePath, error));
+
+        return false;
+    }
+
+    if (!file.commit())
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Project File Save Error"),
+            tr("The project file could not be saved:\n%1\n\n%2")
+                .arg(filePath, file.errorString()));
+
+        return false;
+    }
+
+    editor->document()->setModified(false);
+
+    for (int i = 0; i < m_ptrTabWidget->count(); ++i)
+    {
+        if (m_ptrTabWidget->widget(i) != editor)
+            continue;
+
+        m_ptrTabWidget->setTabText(i, QFileInfo(filePath).fileName());
+        m_ptrTabWidget->setTabToolTip(i, filePath);
+        break;
+    }
+
+    ProjectParser parser;
+    Project parsedProject;
+
+    if (!parser.parseFile(filePath, &parsedProject))
+    {
+        QMessageBox::critical(
+            m_ptrDialogParent,
+            tr("Project Parse Error"),
+            tr("%1\n\nLine: %2\nColumn: %3\n\n"
+               "The project file was saved, but the current project model was not changed.")
+                .arg(parser.errorMessage())
+                .arg(parser.errorLine())
+                .arg(parser.errorColumn()));
+
+        updateSourceFileActions();
+
+        return false;
+    }
+
+    *m_ptrProject = parsedProject;
+
+    refreshProjectExplorer();
+    updateSourceFileActions();
+
+    return true;
 }

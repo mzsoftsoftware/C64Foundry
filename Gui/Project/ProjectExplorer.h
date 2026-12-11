@@ -12,6 +12,7 @@ public:
     explicit ProjectExplorer(QWidget *parent = nullptr);
 
 signals:
+    void editProjectFileRequested();
     void addExistingFileRequested(const QString &sourceName);
     void renameSourceRequested(const QString &sourceName);
     void removeSourceRequested(const QString &sourceName);

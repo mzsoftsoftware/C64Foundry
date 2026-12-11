@@ -79,3 +79,12 @@ void ProjectSource::addComment(const QString &comment)
 {
     m_comments.append(comment);
 }
+
+const QString &ProjectSource::directory() const
+{
+    return m_directory;
+}
+void ProjectSource::setDirectory(const QString &directory)
+{
+    m_directory = directory;
+}

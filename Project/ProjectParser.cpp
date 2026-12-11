@@ -312,63 +312,123 @@ bool ProjectParser::parseProject(Project &project)
     ++m_position;
 
     if (!expectToken(TokenType::LeftParenthesis, "'('"))
-    {
         return false;
-    }
 
     QStringList comments;
 
     if (!skipComments(comments))
-    {
         return false;
-    }
 
     QString projectName;
 
     if (!readValue(projectName) || projectName.isEmpty())
     {
         if (m_errorMessage.isEmpty())
-        {
             setError("The project name is missing.", currentToken());
-        }
 
-        return false;
-    }
-
-    if (!skipComments(comments))
-    {
-        return false;
-    }
-
-    if (!expectIdentifier("VERSION"))
-    {
         return false;
     }
 
     QString version;
+    QString sourceDir = QStringLiteral(".");
+    QString buildDir = QStringLiteral("Build");
 
-    if (!readValue(version) || version.isEmpty())
+    bool versionDefined = false;
+    bool sourceDirDefined = false;
+    bool buildDirDefined = false;
+
+    while (true)
     {
-        if (m_errorMessage.isEmpty())
+        if (!skipComments(comments))
+            return false;
+
+        if (currentToken().type == TokenType::RightParenthesis)
+            break;
+
+        if (currentToken().type != TokenType::Identifier)
         {
-            setError("The project version is missing.", currentToken());
+            setError("Expected VERSION, SOURCE_DIR or BUILD_DIR in project declaration.", currentToken());
+            return false;
         }
 
-        return false;
+        const Token keywordToken = currentToken();
+        const QString keyword = currentToken().value;
+        ++m_position;
+
+        if (keyword == "VERSION")
+        {
+            if (versionDefined)
+            {
+                setError("The VERSION option may only be specified once.", keywordToken);
+                return false;
+            }
+
+            if (!readValue(version) || version.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The project version is missing.", currentToken());
+
+                return false;
+            }
+
+            versionDefined = true;
+        }
+        else if (keyword == "SOURCE_DIR")
+        {
+            if (sourceDirDefined)
+            {
+                setError("The SOURCE_DIR option may only be specified once.", keywordToken);
+                return false;
+            }
+
+            if (!readValue(sourceDir) || sourceDir.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The SOURCE_DIR directory is missing.", currentToken());
+
+                return false;
+            }
+
+            sourceDirDefined = true;
+        }
+        else if (keyword == "BUILD_DIR")
+        {
+            if (buildDirDefined)
+            {
+                setError("The BUILD_DIR option may only be specified once.", keywordToken);
+                return false;
+            }
+
+            if (!readValue(buildDir) || buildDir.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The BUILD_DIR directory is missing.", currentToken());
+
+                return false;
+            }
+
+            buildDirDefined = true;
+        }
+        else
+        {
+            setError(QString("Unknown keyword '%1' in project declaration.").arg(keyword), keywordToken);
+            return false;
+        }
     }
 
-    if (!skipComments(comments))
+    if (!versionDefined)
     {
+        setError("The VERSION option is missing in project declaration.", currentToken());
         return false;
     }
 
     if (!expectToken(TokenType::RightParenthesis, "')'"))
-    {
         return false;
-    }
 
     project.setName(projectName);
     project.setVersion(version);
+    project.setSourceDir(sourceDir);
+    project.setBuildDir(buildDir);
     project.setComments(comments);
 
     Q_UNUSED(declarationToken)
@@ -382,33 +442,25 @@ bool ProjectParser::parseSource(Project &project)
     ++m_position;
 
     if (!expectToken(TokenType::LeftParenthesis, "'('"))
-    {
         return false;
-    }
 
     QStringList comments;
 
     if (!skipComments(comments))
-    {
         return false;
-    }
 
     QString sourceName;
 
     if (!readValue(sourceName) || sourceName.isEmpty())
     {
         if (m_errorMessage.isEmpty())
-        {
             setError("The source group name is missing.", currentToken());
-        }
 
         return false;
     }
 
     if (!skipComments(comments) || !expectIdentifier("DIALECT"))
-    {
         return false;
-    }
 
     QString languageId;
     QString dialectId;
@@ -416,9 +468,7 @@ bool ProjectParser::parseSource(Project &project)
     if (!readValue(languageId) || languageId.isEmpty())
     {
         if (m_errorMessage.isEmpty())
-        {
             setError("The language plugin ID is missing after DIALECT.", currentToken());
-        }
 
         return false;
     }
@@ -426,40 +476,51 @@ bool ProjectParser::parseSource(Project &project)
     if (!readValue(dialectId) || dialectId.isEmpty())
     {
         if (m_errorMessage.isEmpty())
-        {
             setError("The dialect ID is missing after the language plugin ID.", currentToken());
+
+        return false;
+    }
+
+    if (!skipComments(comments))
+        return false;
+
+    QString directory;
+
+    if (currentToken().type == TokenType::Identifier && currentToken().value == "DIR")
+    {
+        ++m_position;
+
+        if (!readValue(directory) || directory.isEmpty())
+        {
+            if (m_errorMessage.isEmpty())
+                setError("The source DIR directory is missing.", currentToken());
+
+            return false;
         }
 
-        return false;
+        if (!skipComments(comments))
+            return false;
     }
 
-    if (!skipComments(comments) || !expectIdentifier("FILES"))
-    {
+    if (!expectIdentifier("FILES"))
         return false;
-    }
 
     QStringList files;
 
     while (true)
     {
         if (!skipComments(comments))
-        {
             return false;
-        }
 
         if (currentToken().type == TokenType::RightParenthesis)
-        {
             break;
-        }
 
         QString filePath;
 
         if (!readValue(filePath) || filePath.isEmpty())
         {
             if (m_errorMessage.isEmpty())
-            {
                 setError("Invalid file entry in FILES list.", currentToken());
-            }
 
             return false;
         }
@@ -474,11 +535,10 @@ bool ProjectParser::parseSource(Project &project)
     }
 
     if (!expectToken(TokenType::RightParenthesis, "')'"))
-    {
         return false;
-    }
 
     ProjectSource source(sourceName, languageId, dialectId);
+    source.setDirectory(directory);
     source.setFiles(files);
     source.setComments(comments);
 

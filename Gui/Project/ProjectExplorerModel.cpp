@@ -30,6 +30,8 @@ ProjectExplorerModel::~ProjectExplorerModel()
 
 void ProjectExplorerModel::setProject(const Project *project, const QString &projectDirectory)
 {
+    Q_UNUSED(projectDirectory);
+
     beginResetModel();
 
     clearNodes();
@@ -68,12 +70,14 @@ void ProjectExplorerModel::setProject(const Project *project, const QString &pro
                     projectNode,
                     sourceGroupIcon);
 
+                const QString sourceDirectory = project->sourceDirectory(source->name());
+
                 for (int j = 0; j < source->files().size(); ++j)
                 {
                     createSourceFileNode(
                         sourceNode,
                         source->files().at(j),
-                        projectDirectory,
+                        sourceDirectory,
                         source->languageId(),
                         source->dialectId(),
                         plugin);
@@ -233,6 +237,9 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
 
     if (role == NodeKindRole)
     {
+        if (node->type == NodeType::Project)
+            return QStringLiteral("Project");
+
         if (node->type == NodeType::Source)
             return QStringLiteral("Source");
 
@@ -294,7 +301,6 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
     return QVariant();
 }
 
-
 ProjectExplorerModel::Node *ProjectExplorerModel::createNode(
     NodeType type,
     const QString &text,
@@ -329,13 +335,10 @@ void ProjectExplorerModel::clearNodes()
     m_root = nullptr;
 }
 
-
-
-
 void ProjectExplorerModel::createSourceFileNode(
     Node *sourceNode,
     const QString &filePath,
-    const QString &projectDirectory,
+    const QString &sourceDirectory,
     const QString &languageId,
     const QString &dialectId,
     LanguagePlugin *plugin)
@@ -380,7 +383,7 @@ void ProjectExplorerModel::createSourceFileNode(
         parentNode = directoryNode;
     }
 
-    QString absoluteFilePath = QDir(projectDirectory).absoluteFilePath(filePath);
+    QString absoluteFilePath = QDir(sourceDirectory).absoluteFilePath(filePath);
     QFileInfo fileInfo(absoluteFilePath);
 
     QIcon sourceFileIcon;

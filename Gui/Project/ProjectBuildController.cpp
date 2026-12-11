@@ -169,8 +169,17 @@ void ProjectBuildController::buildExecutable()
         return;
     }
 
+    const QString buildDirectory = m_ptrProject->buildDirectory();
+
+    if (buildDirectory.isEmpty() || !QDir().mkpath(buildDirectory))
+    {
+        appendError(tr("The build directory could not be created: %1").arg(buildDirectory));
+        return;
+    }
+
     m_ptrBuildOutput->appendPlainText(tr("Building executable: %1").arg(executableName));
     m_ptrBuildOutput->appendPlainText(tr("Project directory: %1").arg(projectDirectory));
+    m_ptrBuildOutput->appendPlainText(tr("Build directory: %1").arg(buildDirectory));
     m_ptrBuildOutput->appendPlainText(QString());
 
     QStringList languageIds;

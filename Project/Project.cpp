@@ -1,10 +1,75 @@
 #include "Project.h"
 
+#include <QDir>
 #include <QFileInfo>
 
 
 Project::Project()
 {
+}
+
+const QString &Project::sourceDir() const
+{
+    return m_sourceDir;
+}
+const QString &Project::buildDir() const
+{
+    return m_buildDir;
+}
+QString Project::sourceBaseDirectory() const
+{
+    if (projectDirectory().isEmpty())
+        return QString();
+
+    return QDir(projectDirectory()).absoluteFilePath(m_sourceDir);
+}
+QString Project::sourceDirectory(const QString &sourceName) const
+{
+    const ProjectSource *projectSource = source(sourceName);
+
+    if (projectSource == nullptr)
+        return QString();
+
+    const QString baseDirectory = sourceBaseDirectory();
+
+    if (baseDirectory.isEmpty() || projectSource->directory().isEmpty())
+        return baseDirectory;
+
+    return QDir(baseDirectory).absoluteFilePath(projectSource->directory());
+}
+QString Project::sourceFilePath(const QString &sourceName, const QString &filePath) const
+{
+    const QString directory = sourceDirectory(sourceName);
+
+    if (directory.isEmpty() || filePath.isEmpty())
+        return QString();
+
+    return QDir(directory).absoluteFilePath(filePath);
+}
+QString Project::buildDirectory() const
+{
+    if (projectDirectory().isEmpty())
+        return QString();
+
+    return QDir(projectDirectory()).absoluteFilePath(m_buildDir);
+}
+QString Project::buildOutputPath(const QString &outputPath) const
+{
+    const QString directory = buildDirectory();
+
+    if (directory.isEmpty() || outputPath.isEmpty())
+        return QString();
+
+    return QDir(directory).absoluteFilePath(outputPath);
+}
+
+void Project::setSourceDir(const QString &sourceDir)
+{
+    m_sourceDir = sourceDir;
+}
+void Project::setBuildDir(const QString &buildDir)
+{
+    m_buildDir = buildDir;
 }
 
 const QString &Project::projectFilePath() const

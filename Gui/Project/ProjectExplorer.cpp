@@ -25,6 +25,20 @@ void ProjectExplorer::contextMenuEvent(QContextMenuEvent *event)
 
     const QString nodeKind = index.data(ProjectExplorerModel::NodeKindRole).toString();
 
+    if (nodeKind == QStringLiteral("Project"))
+    {
+        QMenu menu(this);
+
+        QAction *editProjectFileAction = menu.addAction(tr("Edit .prj"));
+
+        QAction *selectedAction = menu.exec(event->globalPos());
+
+        if (selectedAction == editProjectFileAction)
+            emit editProjectFileRequested();
+
+        return;
+    }
+
     if (nodeKind != QStringLiteral("Source"))
         return;
 
