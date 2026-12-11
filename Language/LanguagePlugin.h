@@ -1,11 +1,11 @@
 #pragma once
 
-#include <QByteArray>
 #include <QColor>
 #include <QIcon>
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 #include <QtPlugin>
 
 class QSyntaxHighlighter;
@@ -38,36 +38,31 @@ struct LanguageDialect
 };
 
 
-struct LanguageSyntaxCheckRequest
+struct LanguageBuildSource
 {
-    QString sourceFilePath;
-    QString sourceText;
+    QString name;
+    QString dialectId;
+    QStringList files;
 };
 
 
-struct LanguageCompileRequest
+struct LanguageBuildRequest
 {
-    QString sourceFilePath;
-    QString sourceText;
-    QStringList includePaths;
-    QStringList options;
+    QString executableName;
+    QString projectDirectory;
+    QString outputFilePath;
+
+    QList<LanguageBuildSource> sources;
+
+    QVariantMap executableOptions;
 };
 
 
-struct LanguageCompileResult
+struct LanguageBuildResult
 {
     bool success = false;
-    QByteArray output;
+    QStringList outputFiles;
     QList<LanguageDiagnostic> diagnostics;
-};
-
-
-class LanguageCompiler
-{
-public:
-    virtual ~LanguageCompiler() = default;
-
-    virtual LanguageCompileResult compile(const LanguageCompileRequest &request) = 0;
 };
 
 
@@ -90,14 +85,10 @@ public:
 
     virtual QSyntaxHighlighter *createSyntaxHighlighter(const QString &dialectId, QTextDocument *document) const = 0;
 
-    virtual QList<LanguageDiagnostic> checkSyntax(const QString &dialectId, const LanguageSyntaxCheckRequest &request) const = 0;
-
-    // The returned compiler is owned by the caller.
-    // The plugin must remain loaded for the compiler's entire lifetime.
-    virtual LanguageCompiler *createCompiler(const QString &dialectId) const = 0;
+    virtual LanguageBuildResult build(const LanguageBuildRequest &request) const = 0;
 };
 
 
-#define C64FOUNDRY_LANGUAGE_PLUGIN_IID "com.mzsoftsoftware.C64Foundry.LanguagePlugin/1.0"
+#define C64FOUNDRY_LANGUAGE_PLUGIN_IID "com.mzsoftsoftware.C64Foundry.LanguagePlugin/2.0"
 
 Q_DECLARE_INTERFACE(LanguagePlugin, C64FOUNDRY_LANGUAGE_PLUGIN_IID)

@@ -26,9 +26,7 @@ public:
 
     QSyntaxHighlighter *createSyntaxHighlighter(const QString &dialectId, QTextDocument *document) const override;
 
-    QList<LanguageDiagnostic> checkSyntax(const QString &dialectId, const LanguageSyntaxCheckRequest &request) const override;
-
-    LanguageCompiler *createCompiler(const QString &dialectId) const override;
+    LanguageBuildResult build(const LanguageBuildRequest &request) const override;
 
 private:
     QIcon createDialectIcon(const QString &dialectId) const;

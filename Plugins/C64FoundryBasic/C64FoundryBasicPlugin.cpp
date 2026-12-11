@@ -77,7 +77,6 @@ QIcon C64FoundryBasicPlugin::editorTabIcon(const QString &dialectId) const
 }
 
 
-
 QSyntaxHighlighter *C64FoundryBasicPlugin::createSyntaxHighlighter(const QString &dialectId, QTextDocument *document) const
 {
     if (!supportsDialect(dialectId) || document == nullptr)
@@ -87,20 +86,19 @@ QSyntaxHighlighter *C64FoundryBasicPlugin::createSyntaxHighlighter(const QString
 }
 
 
-QList<LanguageDiagnostic> C64FoundryBasicPlugin::checkSyntax(const QString &dialectId, const LanguageSyntaxCheckRequest &request) const
+LanguageBuildResult C64FoundryBasicPlugin::build(const LanguageBuildRequest &request) const
 {
-    Q_UNUSED(dialectId);
     Q_UNUSED(request);
 
-    return QList<LanguageDiagnostic>();
-}
+    LanguageBuildResult result;
 
+    LanguageDiagnostic diagnostic;
+    diagnostic.severity = LanguageDiagnosticSeverity::Error;
+    diagnostic.message = QStringLiteral("The BASIC build process has not been implemented yet.");
 
-LanguageCompiler *C64FoundryBasicPlugin::createCompiler(const QString &dialectId) const
-{
-    Q_UNUSED(dialectId);
+    result.diagnostics.append(diagnostic);
 
-    return nullptr;
+    return result;
 }
 
 
