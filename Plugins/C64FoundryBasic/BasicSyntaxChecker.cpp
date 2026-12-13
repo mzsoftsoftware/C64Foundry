@@ -1,10 +1,9 @@
-
 #include "BasicSyntaxChecker.h"
-
 #include <QFile>
 #include <QSet>
 
 #include "Project/Project.h"
+#include "BasicLanguageDefinition.h"
 
 
 namespace
@@ -41,6 +40,224 @@ static void appendDiagnostic(LanguageBuildResult &result, const QString &message
     diagnostic.column = column;
 
     result.diagnostics.append(diagnostic);
+}
+
+
+static int findBasicThenPosition(const QString &statement, int startPosition)
+{
+    int index = startPosition;
+
+    while (index < statement.length())
+    {
+        if (statement.at(index) == QLatin1Char('"'))
+        {
+            ++index;
+
+            while (index < statement.length())
+            {
+                if (statement.at(index) != QLatin1Char('"'))
+                {
+                    ++index;
+                    continue;
+                }
+
+                if (index + 1 < statement.length() && statement.at(index + 1) == QLatin1Char('"'))
+                {
+                    index += 2;
+                    continue;
+                }
+
+                ++index;
+                break;
+            }
+
+            continue;
+        }
+
+        if (!statement.at(index).isLetter() && statement.at(index) != QLatin1Char('_'))
+        {
+            ++index;
+            continue;
+        }
+
+        const int tokenStart = index;
+
+        while (index < statement.length() && isBasicWordCharacter(statement.at(index)))
+            ++index;
+
+        if (index < statement.length() && (statement.at(index) == QLatin1Char('$') || statement.at(index) == QLatin1Char('%')))
+            ++index;
+
+        if (statement.mid(tokenStart, index - tokenStart).compare(QStringLiteral("THEN"), Qt::CaseInsensitive) == 0)
+            return index;
+
+        if (statement.mid(tokenStart, index - tokenStart).compare(QStringLiteral("REM"), Qt::CaseInsensitive) == 0)
+            return -1;
+    }
+
+    return -1;
+}
+
+
+static bool isBasicVariableAssignment(const QString &statement, int position)
+{
+    while (position < statement.length() && statement.at(position).isSpace())
+        ++position;
+
+    if (position < statement.length() && statement.at(position) == QLatin1Char('('))
+    {
+        int parenthesisLevel = 0;
+        bool insideString = false;
+
+        while (position < statement.length())
+        {
+            const QChar character = statement.at(position);
+
+            if (character == QLatin1Char('"'))
+            {
+                if (insideString && position + 1 < statement.length() && statement.at(position + 1) == QLatin1Char('"'))
+                {
+                    position += 2;
+                    continue;
+                }
+
+                insideString = !insideString;
+            }
+            else if (!insideString && character == QLatin1Char('('))
+            {
+                ++parenthesisLevel;
+            }
+            else if (!insideString && character == QLatin1Char(')'))
+            {
+                --parenthesisLevel;
+
+                if (parenthesisLevel == 0)
+                {
+                    ++position;
+                    break;
+                }
+            }
+
+            ++position;
+        }
+
+        if (parenthesisLevel != 0)
+            return false;
+
+        while (position < statement.length() && statement.at(position).isSpace())
+            ++position;
+    }
+
+    return position < statement.length() && statement.at(position) == QLatin1Char('=');
+}
+
+
+static bool validateBasicStatement(const QString &statement, const QString &dialectId, const QString &filePath, int physicalLine, int column, bool allowLineNumber, LanguageBuildResult &result)
+{
+    int position = 0;
+
+    while (position < statement.length() && statement.at(position).isSpace())
+        ++position;
+
+    if (position >= statement.length())
+        return true;
+
+    if (isBasicDigit(statement.at(position)))
+    {
+        const int numberStart = position;
+
+        while (position < statement.length() && isBasicDigit(statement.at(position)))
+            ++position;
+
+        while (position < statement.length() && statement.at(position).isSpace())
+            ++position;
+
+        if (allowLineNumber && position == statement.length())
+            return true;
+
+        appendDiagnostic(result, QStringLiteral("A BASIC statement cannot begin with a number here."), filePath, physicalLine, column + numberStart);
+        return false;
+    }
+
+    if (!statement.at(position).isLetter() && statement.at(position) != QLatin1Char('_'))
+    {
+        appendDiagnostic(result, QStringLiteral("Expected a BASIC statement command or variable assignment."), filePath, physicalLine, column + position);
+        return false;
+    }
+
+    const int tokenStart = position;
+
+    while (position < statement.length() && isBasicWordCharacter(statement.at(position)))
+        ++position;
+
+    if (position < statement.length() && (statement.at(position) == QLatin1Char('$') || statement.at(position) == QLatin1Char('%')))
+        ++position;
+
+    const QString token = statement.mid(tokenStart, position - tokenStart).toUpper();
+
+    if (BasicLanguageDefinition::isStatementCommand(token, dialectId))
+    {
+        if (token == QStringLiteral("IF"))
+        {
+            const int thenPosition = findBasicThenPosition(statement, position);
+
+            if (thenPosition >= 0)
+            {
+                return validateBasicStatement(statement.mid(thenPosition), dialectId, filePath, physicalLine, column + thenPosition, true, result);
+            }
+        }
+
+        return true;
+    }
+
+    if (isBasicVariableAssignment(statement, position))
+        return true;
+
+    appendDiagnostic(result, QStringLiteral("Unknown BASIC statement command '%1'.").arg(token), filePath, physicalLine, column + tokenStart);
+    return false;
+}
+
+
+static void validateBasicLineStatements(const QString &statement, const QString &dialectId, const QString &filePath, int physicalLine, int column, LanguageBuildResult &result)
+{
+    int statementStart = 0;
+    int index = 0;
+    bool insideString = false;
+
+    while (index <= statement.length())
+    {
+        if (index == statement.length() || (!insideString && statement.at(index) == QLatin1Char(':')))
+        {
+            const QString statementPart = statement.mid(statementStart, index - statementStart);
+
+            validateBasicStatement(statementPart, dialectId, filePath, physicalLine, column + statementStart, false, result);
+
+            const QString trimmedStatement = statementPart.trimmed();
+
+            if (trimmedStatement.startsWith(QStringLiteral("REM"), Qt::CaseInsensitive)
+                && (trimmedStatement.length() == 3 || !isBasicWordCharacter(trimmedStatement.at(3))))
+            {
+                return;
+            }
+
+            statementStart = index + 1;
+            ++index;
+            continue;
+        }
+
+        if (statement.at(index) == QLatin1Char('"'))
+        {
+            if (insideString && index + 1 < statement.length() && statement.at(index + 1) == QLatin1Char('"'))
+            {
+                index += 2;
+                continue;
+            }
+
+            insideString = !insideString;
+        }
+
+        ++index;
+    }
 }
 
 
@@ -221,6 +438,7 @@ static void collectLineJumpTargets(const QString &statement, const QString &file
 }
 
 
+
 LanguageBuildResult BasicSyntaxChecker::check(const Project &project, const QString &executableName) const
 {
     LanguageBuildResult result;
@@ -257,7 +475,7 @@ LanguageBuildResult BasicSyntaxChecker::check(const Project &project, const QStr
             continue;
         }
 
-        if (projectSource->dialectId() != QStringLiteral("V2") && projectSource->dialectId() != QStringLiteral("HARE"))
+        if (!BasicLanguageDefinition::supportsDialect(projectSource->dialectId()))
         {
             appendDiagnostic(result, QStringLiteral("The BASIC dialect '%1' used by source group '%2' is not supported.").arg(projectSource->dialectId(), sourceName), project.projectFilePath(), 0, 0);
             continue;
@@ -349,7 +567,10 @@ LanguageBuildResult BasicSyntaxChecker::check(const Project &project, const QStr
 
                 if (statementStart < sourceLine.length())
                 {
-                    collectLineJumpTargets(sourceLine.mid(statementStart), filePath, physicalLine, jumpTargets);
+                    const QString statement = sourceLine.mid(statementStart);
+
+                    validateBasicLineStatements(statement, projectSource->dialectId(), filePath, physicalLine, statementStart + 1, result);
+                    collectLineJumpTargets(statement, filePath, physicalLine, jumpTargets);
                 }
             }
         }
