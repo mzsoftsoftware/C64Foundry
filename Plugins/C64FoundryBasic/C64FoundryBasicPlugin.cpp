@@ -95,7 +95,7 @@ LanguageBuildResult C64FoundryBasicPlugin::build(const Project &project, const Q
     LanguageBuildResult result;
 
     BasicPreProcessor preProcessor;
-    LanguageBuildResult preProcessorResult = preProcessor.process(project, executableName);
+    BasicPreProcessorResult preProcessorResult = preProcessor.process(project, executableName);
 
     result.diagnostics.append(preProcessorResult.diagnostics);
 
@@ -103,7 +103,7 @@ LanguageBuildResult C64FoundryBasicPlugin::build(const Project &project, const Q
         return result;
 
     BasicSyntaxChecker syntaxChecker;
-    LanguageBuildResult syntaxResult = syntaxChecker.check(project, executableName);
+    LanguageBuildResult syntaxResult = syntaxChecker.check(preProcessorResult);
 
     result.diagnostics.append(syntaxResult.diagnostics);
 

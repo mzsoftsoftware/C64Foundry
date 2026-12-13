@@ -1,15 +1,210 @@
 #include "BasicPreProcessor.h"
 
+#include <QFile>
+
 #include "Project/Project.h"
+#include "Project/ProjectExecutable.h"
+#include "Project/ProjectSource.h"
+#include "BasicLanguageDefinition.h"
 
 
-LanguageBuildResult BasicPreProcessor::process(const Project &project, const QString &executableName) const
+void BasicPreProcessor::appendDiagnostic(BasicPreProcessorResult &result, const QString &message, const QString &filePath, int line, int column)
 {
-    Q_UNUSED(project);
-    Q_UNUSED(executableName);
+    LanguageDiagnostic diagnostic;
+    diagnostic.severity = LanguageDiagnosticSeverity::Error;
+    diagnostic.message = message;
+    diagnostic.filePath = filePath;
+    diagnostic.line = line;
+    diagnostic.column = column;
 
-    LanguageBuildResult result;
-    result.success = true;
+    result.diagnostics.append(diagnostic);
+}
+
+
+bool BasicPreProcessor::removeRemStatement(QString &line)
+{
+    int numberEnd = 0;
+
+    while (numberEnd < line.length() && line.at(numberEnd) >= QLatin1Char('0') && line.at(numberEnd) <= QLatin1Char('9'))
+        ++numberEnd;
+
+    int statementStart = numberEnd;
+
+    while (statementStart < line.length() && line.at(statementStart).isSpace())
+        ++statementStart;
+
+    int index = statementStart;
+    bool insideString = false;
+    bool dataMode = false;
+
+    while (index < line.length())
+    {
+        const QChar character = line.at(index);
+
+        if (character == QLatin1Char('"'))
+        {
+            if (insideString && index + 1 < line.length() && line.at(index + 1) == QLatin1Char('"'))
+            {
+                index += 2;
+                continue;
+            }
+
+            insideString = !insideString;
+            ++index;
+            continue;
+        }
+
+        if (insideString)
+        {
+            ++index;
+            continue;
+        }
+
+        if (character == QLatin1Char(':'))
+        {
+            dataMode = false;
+            ++index;
+            continue;
+        }
+
+        if (!character.isLetter() && character != QLatin1Char('_'))
+        {
+            ++index;
+            continue;
+        }
+
+        const int tokenStart = index;
+
+        while (index < line.length() && (line.at(index).isLetterOrNumber() || line.at(index) == QLatin1Char('_')))
+            ++index;
+
+        const QString token = line.mid(tokenStart, index - tokenStart).toUpper();
+
+        if (index < line.length() && (line.at(index) == QLatin1Char('$') || line.at(index) == QLatin1Char('%')))
+        {
+            ++index;
+            continue;
+        }
+
+        if (dataMode)
+            continue;
+
+        if (token == QStringLiteral("DATA"))
+        {
+            dataMode = true;
+            continue;
+        }
+
+        if (token == QStringLiteral("REM"))
+        {
+            if (tokenStart == statementStart)
+            {
+                line.clear();
+                return true;
+            }
+
+            line.truncate(tokenStart);
+            return false;
+        }
+    }
+
+    return false;
+}
+
+
+BasicPreProcessorResult BasicPreProcessor::process(const Project &project, const QString &executableName) const
+{
+    BasicPreProcessorResult result;
+
+    const ProjectExecutable *projectExecutable = project.executable(executableName);
+
+    if (projectExecutable == nullptr)
+    {
+        appendDiagnostic(result, QStringLiteral("The executable '%1' does not exist in the project.").arg(executableName), project.projectFilePath(), 0, 0);
+        return result;
+    }
+
+    if (!projectExecutable->replacements().isEmpty())
+    {
+        appendDiagnostic(result, QStringLiteral("REPLACEMENTS is not implemented yet."), project.projectFilePath(), 0, 0);
+        return result;
+    }
+
+    for (int sourceIndex = 0; sourceIndex < projectExecutable->sources().size(); ++sourceIndex)
+    {
+        const QString sourceName = projectExecutable->sources().at(sourceIndex);
+        const ProjectSource *projectSource = project.source(sourceName);
+
+        if (projectSource == nullptr)
+        {
+            appendDiagnostic(result, QStringLiteral("The source group '%1' referenced by executable '%2' does not exist.").arg(sourceName, executableName), project.projectFilePath(), 0, 0);
+            continue;
+        }
+
+        if (projectSource->languageId() != QStringLiteral("BASIC"))
+        {
+            appendDiagnostic(result, QStringLiteral("The source group '%1' does not belong to the BASIC language plugin.").arg(sourceName), project.projectFilePath(), 0, 0);
+            continue;
+        }
+
+        if (!BasicLanguageDefinition::supportsDialect(projectSource->dialectId()))
+        {
+            appendDiagnostic(result, QStringLiteral("The BASIC dialect '%1' used by source group '%2' is not supported.").arg(projectSource->dialectId(), sourceName), project.projectFilePath(), 0, 0);
+            continue;
+        }
+
+        for (int fileIndex = 0; fileIndex < projectSource->files().size(); ++fileIndex)
+        {
+            const QString fileName = projectSource->files().at(fileIndex);
+            const QString filePath = project.sourceFilePath(sourceName, fileName);
+
+            if (filePath.isEmpty())
+            {
+                appendDiagnostic(result, QStringLiteral("Could not resolve the path of source file '%1' in source group '%2'.").arg(fileName, sourceName), project.projectFilePath(), 0, 0);
+                continue;
+            }
+
+            QFile file(filePath);
+
+            if (!file.open(QIODevice::ReadOnly))
+            {
+                appendDiagnostic(result, QStringLiteral("Could not open source file '%1': %2").arg(filePath, file.errorString()), filePath, 0, 0);
+                continue;
+            }
+
+            const QString sourceText = QString::fromUtf8(file.readAll());
+
+            if (file.error() != QFileDevice::NoError)
+            {
+                appendDiagnostic(result, QStringLiteral("Could not read source file '%1': %2").arg(filePath, file.errorString()), filePath, 0, 0);
+                continue;
+            }
+
+            const QStringList sourceLines = sourceText.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
+
+            for (int lineIndex = 0; lineIndex < sourceLines.size(); ++lineIndex)
+            {
+                QString sourceLine = sourceLines.at(lineIndex);
+
+                if (sourceLine.endsWith(QLatin1Char('\r')))
+                    sourceLine.chop(1);
+
+                if (projectExecutable->removeRem() && removeRemStatement(sourceLine))
+                    continue;
+
+                BasicSourceLine processedLine;
+                processedLine.text = sourceLine;
+                processedLine.sourceName = sourceName;
+                processedLine.dialectId = projectSource->dialectId();
+                processedLine.filePath = filePath;
+                processedLine.physicalLine = lineIndex + 1;
+
+                result.lines.append(processedLine);
+            }
+        }
+    }
+
+    result.success = result.diagnostics.isEmpty();
 
     return result;
 }

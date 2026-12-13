@@ -5,15 +5,13 @@
 #include <QString>
 
 #include "Language/LanguagePlugin.h"
-
-
-class Project;
+#include "BasicPreProcessor.h"
 
 
 class BasicSyntaxChecker
 {
 public:
-    LanguageBuildResult check(const Project &project, const QString &executableName) const;
+    LanguageBuildResult check(const BasicPreProcessorResult &source) const;
 
 private:
     struct BasicJumpTarget

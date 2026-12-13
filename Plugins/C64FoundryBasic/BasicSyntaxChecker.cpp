@@ -424,17 +424,15 @@ void BasicSyntaxChecker::collectLineJumpTargets(const QString &statement, const 
 }
 
 
-LanguageBuildResult BasicSyntaxChecker::check(const Project &project, const QString &executableName) const
+
+LanguageBuildResult BasicSyntaxChecker::check(const BasicPreProcessorResult &source) const
 {
     LanguageBuildResult result;
 
-    const ProjectExecutable *projectExecutable = project.executable(executableName);
+    result.diagnostics.append(source.diagnostics);
 
-    if (projectExecutable == nullptr)
-    {
-        appendDiagnostic(result, QStringLiteral("The executable '%1' does not exist in the project.").arg(executableName), project.projectFilePath(), 0, 0);
+    if (!source.success)
         return result;
-    }
 
     QSet<int> basicLineNumbers;
     QList<BasicJumpTarget> jumpTargets;
@@ -443,121 +441,78 @@ LanguageBuildResult BasicSyntaxChecker::check(const Project &project, const QStr
     QString previousGlobalFilePath;
     int previousGlobalPhysicalLine = 0;
 
-    for (int sourceIndex = 0; sourceIndex < projectExecutable->sources().size(); ++sourceIndex)
+    int previousFileLineNumber = -1;
+    QString previousFilePath;
+    QString previousSourceName;
+
+    for (int lineIndex = 0; lineIndex < source.lines.size(); ++lineIndex)
     {
-        const QString sourceName = projectExecutable->sources().at(sourceIndex);
-        const ProjectSource *projectSource = project.source(sourceName);
+        const BasicSourceLine &sourceLine = source.lines.at(lineIndex);
 
-        if (projectSource == nullptr)
+        if (sourceLine.filePath != previousFilePath || sourceLine.sourceName != previousSourceName)
         {
-            appendDiagnostic(result, QStringLiteral("The source group '%1' referenced by executable '%2' does not exist.").arg(sourceName, executableName), project.projectFilePath(), 0, 0);
+            previousFileLineNumber = -1;
+            previousFilePath = sourceLine.filePath;
+            previousSourceName = sourceLine.sourceName;
+        }
+
+        if (sourceLine.text.length() > 79)
+        {
+            appendDiagnostic(result, QStringLiteral("The source line exceeds the maximum length of 79 characters."), sourceLine.filePath, sourceLine.physicalLine, 80);
             continue;
         }
 
-        if (projectSource->languageId() != QStringLiteral("BASIC"))
+        if (sourceLine.text.trimmed().isEmpty())
+            continue;
+
+        int numberEnd = 0;
+
+        while (numberEnd < sourceLine.text.length() && isBasicDigit(sourceLine.text.at(numberEnd)))
+            ++numberEnd;
+
+        if (numberEnd == 0)
         {
-            appendDiagnostic(result, QStringLiteral("The source group '%1' does not belong to the BASIC language plugin.").arg(sourceName), project.projectFilePath(), 0, 0);
+            appendDiagnostic(result, QStringLiteral("A BASIC source line must begin with a line number."), sourceLine.filePath, sourceLine.physicalLine, 1);
             continue;
         }
 
-        if (!BasicLanguageDefinition::supportsDialect(projectSource->dialectId()))
+        bool conversionOk = false;
+        const int basicLineNumber = sourceLine.text.left(numberEnd).toInt(&conversionOk);
+
+        if (!conversionOk)
         {
-            appendDiagnostic(result, QStringLiteral("The BASIC dialect '%1' used by source group '%2' is not supported.").arg(projectSource->dialectId(), sourceName), project.projectFilePath(), 0, 0);
+            appendDiagnostic(result, QStringLiteral("The BASIC line number is invalid."), sourceLine.filePath, sourceLine.physicalLine, 1);
             continue;
         }
 
-        int previousFileLineNumber = -1;
-
-        for (int fileIndex = 0; fileIndex < projectSource->files().size(); ++fileIndex)
+        if (basicLineNumber <= previousFileLineNumber)
         {
-            const QString fileName = projectSource->files().at(fileIndex);
-            const QString filePath = project.sourceFilePath(sourceName, fileName);
+            appendDiagnostic(result, QStringLiteral("BASIC line numbers must be strictly ascending within a source file."), sourceLine.filePath, sourceLine.physicalLine, 1);
+        }
 
-            if (filePath.isEmpty())
-            {
-                appendDiagnostic(result, QStringLiteral("Could not resolve the path of source file '%1' in source group '%2'.").arg(fileName, sourceName), project.projectFilePath(), 0, 0);
-                continue;
-            }
+        if (previousGlobalLineNumber >= 0 && basicLineNumber <= previousGlobalLineNumber)
+        {
+            appendDiagnostic(result, QStringLiteral("BASIC line numbers must be strictly ascending across all source files of an executable. The previous line is in '%1' at physical line %2.").arg(previousGlobalFilePath).arg(previousGlobalPhysicalLine), sourceLine.filePath, sourceLine.physicalLine, 1);
+        }
 
-            QFile file(filePath);
+        previousFileLineNumber = basicLineNumber;
+        previousGlobalLineNumber = basicLineNumber;
+        previousGlobalFilePath = sourceLine.filePath;
+        previousGlobalPhysicalLine = sourceLine.physicalLine;
 
-            if (!file.open(QIODevice::ReadOnly))
-            {
-                appendDiagnostic(result, QStringLiteral("Could not open source file '%1': %2").arg(filePath, file.errorString()), filePath, 0, 0);
-                continue;
-            }
+        basicLineNumbers.insert(basicLineNumber);
 
-            const QString sourceText = QString::fromUtf8(file.readAll());
-            const QStringList sourceLines = sourceText.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
+        int statementStart = numberEnd;
 
-            for (int lineIndex = 0; lineIndex < sourceLines.size(); ++lineIndex)
-            {
-                QString sourceLine = sourceLines.at(lineIndex);
+        while (statementStart < sourceLine.text.length() && sourceLine.text.at(statementStart).isSpace())
+            ++statementStart;
 
-                if (sourceLine.endsWith(QLatin1Char('\r')))
-                    sourceLine.chop(1);
+        if (statementStart < sourceLine.text.length())
+        {
+            const QString statement = sourceLine.text.mid(statementStart);
 
-                const int physicalLine = lineIndex + 1;
-
-                if (sourceLine.length() > 79)
-                {
-                    appendDiagnostic(result, QStringLiteral("The source line exceeds the maximum length of 79 characters."), filePath, physicalLine, 80);
-                    continue;
-                }
-
-                if (sourceLine.trimmed().isEmpty())
-                    continue;
-
-                int numberEnd = 0;
-
-                while (numberEnd < sourceLine.length() && isBasicDigit(sourceLine.at(numberEnd)))
-                    ++numberEnd;
-
-                if (numberEnd == 0)
-                {
-                    appendDiagnostic(result, QStringLiteral("A BASIC source line must begin with a line number."), filePath, physicalLine, 1);
-                    continue;
-                }
-
-                bool conversionOk = false;
-                const int basicLineNumber = sourceLine.left(numberEnd).toInt(&conversionOk);
-
-                if (!conversionOk)
-                {
-                    appendDiagnostic(result, QStringLiteral("The BASIC line number is invalid."), filePath, physicalLine, 1);
-                    continue;
-                }
-
-                if (basicLineNumber <= previousFileLineNumber)
-                {
-                    appendDiagnostic(result, QStringLiteral("BASIC line numbers must be strictly ascending within a source file."), filePath, physicalLine, 1);
-                }
-
-                if (previousGlobalLineNumber >= 0 && basicLineNumber <= previousGlobalLineNumber)
-                {
-                    appendDiagnostic(result, QStringLiteral("BASIC line numbers must be strictly ascending across all source files of an executable. The previous line is in '%1' at physical line %2.").arg(previousGlobalFilePath).arg(previousGlobalPhysicalLine), filePath, physicalLine, 1);
-                }
-
-                previousFileLineNumber = basicLineNumber;
-                previousGlobalLineNumber = basicLineNumber;
-                previousGlobalFilePath = filePath;
-                previousGlobalPhysicalLine = physicalLine;
-
-                basicLineNumbers.insert(basicLineNumber);
-
-                int statementStart = numberEnd;
-
-                while (statementStart < sourceLine.length() && sourceLine.at(statementStart).isSpace())
-                    ++statementStart;
-
-                if (statementStart < sourceLine.length())
-                {
-                    const QString statement = sourceLine.mid(statementStart);
-
-                    validateBasicLineStatements(statement, projectSource->dialectId(), filePath, physicalLine, statementStart + 1, result);
-                    collectLineJumpTargets(statement, filePath, physicalLine, jumpTargets);
-                }
-            }
+            validateBasicLineStatements(statement, sourceLine.dialectId, sourceLine.filePath, sourceLine.physicalLine, statementStart + 1, result);
+            collectLineJumpTargets(statement, sourceLine.filePath, sourceLine.physicalLine, jumpTargets);
         }
     }
 
