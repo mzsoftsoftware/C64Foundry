@@ -144,3 +144,64 @@ BasicLanguageElementType BasicLanguageDefinition::elementType(const QString &wor
 
     return BasicLanguageElementType::Unknown;
 }
+
+
+const QStringList &BasicLanguageDefinition::statementCommands(const QString &dialectId)
+{
+    static const QStringList basicStatementCommands = {
+        QStringLiteral("END"),
+        QStringLiteral("FOR"),
+        QStringLiteral("NEXT"),
+        QStringLiteral("DATA"),
+        QStringLiteral("INPUT"),
+        QStringLiteral("DIM"),
+        QStringLiteral("READ"),
+        QStringLiteral("LET"),
+        QStringLiteral("GOTO"),
+        QStringLiteral("RUN"),
+        QStringLiteral("IF"),
+        QStringLiteral("RESTORE"),
+        QStringLiteral("GOSUB"),
+        QStringLiteral("RETURN"),
+        QStringLiteral("REM"),
+        QStringLiteral("STOP"),
+        QStringLiteral("ON"),
+        QStringLiteral("WAIT"),
+        QStringLiteral("LOAD"),
+        QStringLiteral("SAVE"),
+        QStringLiteral("VERIFY"),
+        QStringLiteral("DEF"),
+        QStringLiteral("POKE"),
+        QStringLiteral("PRINT"),
+        QStringLiteral("CONT"),
+        QStringLiteral("LIST"),
+        QStringLiteral("CLR"),
+        QStringLiteral("CMD"),
+        QStringLiteral("SYS"),
+        QStringLiteral("OPEN"),
+        QStringLiteral("CLOSE"),
+        QStringLiteral("GET"),
+        QStringLiteral("NEW")
+    };
+
+    static const QStringList emptyList;
+
+    if (!supportsDialect(dialectId))
+        return emptyList;
+
+    return basicStatementCommands;
+}
+
+
+bool BasicLanguageDefinition::isStatementCommand(const QString &word, const QString &dialectId)
+{
+    const QStringList &availableCommands = statementCommands(dialectId);
+
+    for (const QString &command : availableCommands)
+    {
+        if (command.compare(word, Qt::CaseInsensitive) == 0)
+            return true;
+    }
+
+    return false;
+}
