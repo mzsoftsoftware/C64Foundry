@@ -1,5 +1,7 @@
 #include "BasicSyntaxHighlighter.h"
 
+#include "BasicLanguageDefinition.h"
+
 #include <QColor>
 #include <QTextDocument>
 
@@ -8,77 +10,6 @@ BasicSyntaxHighlighter::BasicSyntaxHighlighter(const QString &dialectId, QTextDo
     : QSyntaxHighlighter(document)
     , m_dialectId(dialectId)
 {
-    m_keywords = QStringList{
-        QStringLiteral("END"),
-        QStringLiteral("FOR"),
-        QStringLiteral("NEXT"),
-        QStringLiteral("DATA"),
-        QStringLiteral("INPUT"),
-        QStringLiteral("DIM"),
-        QStringLiteral("READ"),
-        QStringLiteral("LET"),
-        QStringLiteral("GOTO"),
-        QStringLiteral("RUN"),
-        QStringLiteral("IF"),
-        QStringLiteral("RESTORE"),
-        QStringLiteral("GOSUB"),
-        QStringLiteral("RETURN"),
-        QStringLiteral("REM"),
-        QStringLiteral("STOP"),
-        QStringLiteral("ON"),
-        QStringLiteral("WAIT"),
-        QStringLiteral("LOAD"),
-        QStringLiteral("SAVE"),
-        QStringLiteral("VERIFY"),
-        QStringLiteral("DEF"),
-        QStringLiteral("POKE"),
-        QStringLiteral("PRINT"),
-        QStringLiteral("CONT"),
-        QStringLiteral("LIST"),
-        QStringLiteral("CLR"),
-        QStringLiteral("CMD"),
-        QStringLiteral("SYS"),
-        QStringLiteral("OPEN"),
-        QStringLiteral("CLOSE"),
-        QStringLiteral("GET"),
-        QStringLiteral("NEW"),
-        QStringLiteral("TO"),
-        QStringLiteral("FN"),
-        QStringLiteral("SPC"),
-        QStringLiteral("TAB"),
-        QStringLiteral("THEN"),
-        QStringLiteral("NOT"),
-        QStringLiteral("STEP"),
-        QStringLiteral("AND"),
-        QStringLiteral("OR")
-    };
-
-    m_functions = QStringList{
-        QStringLiteral("SGN"),
-        QStringLiteral("INT"),
-        QStringLiteral("ABS"),
-        QStringLiteral("USR"),
-        QStringLiteral("FRE"),
-        QStringLiteral("POS"),
-        QStringLiteral("SQR"),
-        QStringLiteral("RND"),
-        QStringLiteral("LOG"),
-        QStringLiteral("EXP"),
-        QStringLiteral("COS"),
-        QStringLiteral("SIN"),
-        QStringLiteral("TAN"),
-        QStringLiteral("ATN"),
-        QStringLiteral("PEEK"),
-        QStringLiteral("LEN"),
-        QStringLiteral("STR$"),
-        QStringLiteral("VAL"),
-        QStringLiteral("ASC"),
-        QStringLiteral("CHR$"),
-        QStringLiteral("LEFT$"),
-        QStringLiteral("RIGHT$"),
-        QStringLiteral("MID$")
-    };
-
     m_lineNumberFormat.setForeground(QColor(100, 130, 160));
 
     m_keywordFormat.setForeground(QColor(45, 125, 210));
@@ -194,7 +125,9 @@ void BasicSyntaxHighlighter::highlightBlock(const QString &text)
                 return;
             }
 
-            if (m_keywords.contains(token))
+            const BasicLanguageElementType elementType = BasicLanguageDefinition::elementType(token, m_dialectId);
+
+            if (elementType == BasicLanguageElementType::Keyword)
             {
                 setFormat(start, index - start, m_keywordFormat);
 
@@ -204,7 +137,7 @@ void BasicSyntaxHighlighter::highlightBlock(const QString &text)
                 continue;
             }
 
-            if (m_functions.contains(token))
+            if (elementType == BasicLanguageElementType::Function)
             {
                 setFormat(start, index - start, m_functionFormat);
                 continue;

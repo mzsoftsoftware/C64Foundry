@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QSyntaxHighlighter>
-#include <QStringList>
+#include <QString>
 #include <QTextCharFormat>
 
 
@@ -15,9 +15,6 @@ protected:
 
 private:
     QString m_dialectId;
-
-    QStringList m_keywords;
-    QStringList m_functions;
 
     QTextCharFormat m_lineNumberFormat;
     QTextCharFormat m_keywordFormat;
