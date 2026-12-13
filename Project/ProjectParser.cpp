@@ -48,6 +48,7 @@ bool ProjectParser::parseFile(const QString &fileName, Project *project)
 }
 
 
+
 bool ProjectParser::parseText(const QString &text, Project *project)
 {
     m_errorMessage.clear();
@@ -65,6 +66,10 @@ bool ProjectParser::parseText(const QString &text, Project *project)
         return false;
 
     Project parsedProject;
+    QStringList ignoredComments;
+
+    if (!skipComments(ignoredComments))
+        return false;
 
     if (m_tokens.isEmpty() || currentToken().type != TokenType::Identifier || currentToken().value != "project")
     {
@@ -75,8 +80,14 @@ bool ProjectParser::parseText(const QString &text, Project *project)
     if (!parseProject(parsedProject))
         return false;
 
-    while (currentToken().type != TokenType::End)
+    while (true)
     {
+        if (!skipComments(ignoredComments))
+            return false;
+
+        if (currentToken().type == TokenType::End)
+            break;
+
         Token token = currentToken();
 
         if (token.type != TokenType::Identifier)

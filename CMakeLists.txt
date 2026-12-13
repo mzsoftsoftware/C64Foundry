@@ -88,6 +88,7 @@ add_library(C64FoundryBasic MODULE
 target_link_libraries(C64FoundryBasic
     PRIVATE
         C64FoundryLanguage
+        C64FoundryProject
         Qt6::Core
         Qt6::Gui
 )

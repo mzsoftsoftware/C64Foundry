@@ -1,4 +1,6 @@
+
 #include "BasicSyntaxChecker.h"
+
 #include <QFile>
 #include <QSet>
 
@@ -6,31 +8,19 @@
 #include "BasicLanguageDefinition.h"
 
 
-namespace
-{
-
-struct BasicJumpTarget
-{
-    int target = 0;
-    QString filePath;
-    int line = 0;
-    int column = 0;
-};
-
-
-static bool isBasicDigit(QChar character)
+bool BasicSyntaxChecker::isBasicDigit(QChar character)
 {
     return character >= QLatin1Char('0') && character <= QLatin1Char('9');
 }
 
 
-static bool isBasicWordCharacter(QChar character)
+bool BasicSyntaxChecker::isBasicWordCharacter(QChar character)
 {
     return character.isLetterOrNumber() || character == QLatin1Char('_');
 }
 
 
-static void appendDiagnostic(LanguageBuildResult &result, const QString &message, const QString &filePath, int line, int column)
+void BasicSyntaxChecker::appendDiagnostic(LanguageBuildResult &result, const QString &message, const QString &filePath, int line, int column)
 {
     LanguageDiagnostic diagnostic;
     diagnostic.severity = LanguageDiagnosticSeverity::Error;
@@ -43,7 +33,7 @@ static void appendDiagnostic(LanguageBuildResult &result, const QString &message
 }
 
 
-static int findBasicThenPosition(const QString &statement, int startPosition)
+int BasicSyntaxChecker::findBasicThenPosition(const QString &statement, int startPosition)
 {
     int index = startPosition;
 
@@ -99,7 +89,7 @@ static int findBasicThenPosition(const QString &statement, int startPosition)
 }
 
 
-static bool isBasicVariableAssignment(const QString &statement, int position)
+bool BasicSyntaxChecker::isBasicVariableAssignment(const QString &statement, int position)
 {
     while (position < statement.length() && statement.at(position).isSpace())
         ++position;
@@ -152,7 +142,7 @@ static bool isBasicVariableAssignment(const QString &statement, int position)
 }
 
 
-static bool validateBasicStatement(const QString &statement, const QString &dialectId, const QString &filePath, int physicalLine, int column, bool allowLineNumber, LanguageBuildResult &result)
+bool BasicSyntaxChecker::validateBasicStatement(const QString &statement, const QString &dialectId, const QString &filePath, int physicalLine, int column, bool allowLineNumber, LanguageBuildResult &result)
 {
     int position = 0;
 
@@ -218,7 +208,7 @@ static bool validateBasicStatement(const QString &statement, const QString &dial
 }
 
 
-static void validateBasicLineStatements(const QString &statement, const QString &dialectId, const QString &filePath, int physicalLine, int column, LanguageBuildResult &result)
+void BasicSyntaxChecker::validateBasicLineStatements(const QString &statement, const QString &dialectId, const QString &filePath, int physicalLine, int column, LanguageBuildResult &result)
 {
     int statementStart = 0;
     int index = 0;
@@ -261,7 +251,7 @@ static void validateBasicLineStatements(const QString &statement, const QString 
 }
 
 
-static void collectJumpTargets(const QString &statement, const QString &filePath, int physicalLine, QList<BasicJumpTarget> &jumpTargets)
+void BasicSyntaxChecker::collectJumpTargets(const QString &statement, const QString &filePath, int physicalLine, QList<BasicJumpTarget> &jumpTargets)
 {
     int index = 0;
     bool dataMode = false;
@@ -394,11 +384,10 @@ static void collectJumpTargets(const QString &statement, const QString &filePath
 }
 
 
-static void collectLineJumpTargets(const QString &statement, const QString &filePath, int physicalLine, QList<BasicJumpTarget> &jumpTargets)
+void BasicSyntaxChecker::collectLineJumpTargets(const QString &statement, const QString &filePath, int physicalLine, QList<BasicJumpTarget> &jumpTargets)
 {
     int statementStart = 0;
     bool insideString = false;
-    bool dataMode = false;
 
     while (statementStart < statement.length())
     {
@@ -428,15 +417,11 @@ static void collectLineJumpTargets(const QString &statement, const QString &file
 
         const QString statementPart = statement.mid(statementStart, statementEnd - statementStart);
 
-        Q_UNUSED(dataMode);
         collectJumpTargets(statementPart, filePath, physicalLine, jumpTargets);
 
         statementStart = statementEnd + 1;
     }
 }
-
-}
-
 
 
 LanguageBuildResult BasicSyntaxChecker::check(const Project &project, const QString &executableName) const
