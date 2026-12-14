@@ -476,6 +476,7 @@ void ProjectRunController::onEmulatorStateChanged(Emulator::State state)
 }
 
 
+
 void ProjectRunController::onEmulatorRequestDone(QSharedPointer<EmulatorResponse> response)
 {
     if (response.isNull() ||
@@ -501,13 +502,28 @@ void ProjectRunController::onEmulatorRequestDone(QSharedPointer<EmulatorResponse
     {
     case PendingOperation::PowerOn:
     case PendingOperation::ResumeAtStart:
-        advanceRun();
+        if (m_ptrRunKeyTimer == nullptr)
+        {
+            failRun(tr("The Run timer is not available."));
+            return;
+        }
+
+        m_pendingOperation = PendingOperation::WaitAfterPowerOn;
+        m_ptrRunKeyTimer->start(2000);
         return;
 
     case PendingOperation::ResetHard:
     case PendingOperation::ResetSoft:
         ++m_currentStepIndex;
-        advanceRun();
+
+        if (m_ptrRunKeyTimer == nullptr)
+        {
+            failRun(tr("The Run timer is not available."));
+            return;
+        }
+
+        m_pendingOperation = PendingOperation::WaitAfterReset;
+        m_ptrRunKeyTimer->start(2000);
         return;
 
     case PendingOperation::PauseForLoad:
@@ -640,10 +656,19 @@ void ProjectRunController::failRun(const QString &message)
         message);
 }
 
+
 void ProjectRunController::onRunKeyPressTimeout()
 {
     if (!m_bRunActive)
         return;
+
+    if (m_pendingOperation == PendingOperation::WaitAfterPowerOn ||
+        m_pendingOperation == PendingOperation::WaitAfterReset)
+    {
+        m_pendingOperation = PendingOperation::None;
+        advanceRun();
+        return;
+    }
 
     requestRunKeyRelease();
 }

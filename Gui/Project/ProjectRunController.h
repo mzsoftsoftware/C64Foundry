@@ -49,6 +49,8 @@ private:
         ResumeAfterLoad,
         ResetHard,
         ResetSoft,
+        WaitAfterPowerOn,
+        WaitAfterReset,
         RunKeyPress,
         RunKeyRelease,
         LoadDisk
