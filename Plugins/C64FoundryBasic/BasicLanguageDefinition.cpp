@@ -1,5 +1,7 @@
 #include "BasicLanguageDefinition.h"
 
+#include <QHash>
+
 
 bool BasicLanguageDefinition::supportsDialect(const QString &dialectId)
 {
@@ -10,48 +12,17 @@ bool BasicLanguageDefinition::supportsDialect(const QString &dialectId)
 const QStringList &BasicLanguageDefinition::keywords(const QString &dialectId)
 {
     static const QStringList basicKeywords = {
-        QStringLiteral("END"),
-        QStringLiteral("FOR"),
-        QStringLiteral("NEXT"),
-        QStringLiteral("DATA"),
-        QStringLiteral("INPUT"),
-        QStringLiteral("DIM"),
-        QStringLiteral("READ"),
-        QStringLiteral("LET"),
-        QStringLiteral("GOTO"),
-        QStringLiteral("RUN"),
-        QStringLiteral("IF"),
-        QStringLiteral("RESTORE"),
-        QStringLiteral("GOSUB"),
-        QStringLiteral("RETURN"),
-        QStringLiteral("REM"),
-        QStringLiteral("STOP"),
-        QStringLiteral("ON"),
-        QStringLiteral("WAIT"),
-        QStringLiteral("LOAD"),
-        QStringLiteral("SAVE"),
-        QStringLiteral("VERIFY"),
-        QStringLiteral("DEF"),
-        QStringLiteral("POKE"),
-        QStringLiteral("PRINT"),
-        QStringLiteral("CONT"),
-        QStringLiteral("LIST"),
-        QStringLiteral("CLR"),
-        QStringLiteral("CMD"),
-        QStringLiteral("SYS"),
-        QStringLiteral("OPEN"),
-        QStringLiteral("CLOSE"),
-        QStringLiteral("GET"),
-        QStringLiteral("NEW"),
-        QStringLiteral("TO"),
-        QStringLiteral("FN"),
-        QStringLiteral("SPC"),
-        QStringLiteral("TAB"),
-        QStringLiteral("THEN"),
-        QStringLiteral("NOT"),
-        QStringLiteral("STEP"),
-        QStringLiteral("AND"),
-        QStringLiteral("OR")
+        QStringLiteral("END"), QStringLiteral("FOR"), QStringLiteral("NEXT"), QStringLiteral("DATA"),
+        QStringLiteral("INPUT"), QStringLiteral("DIM"), QStringLiteral("READ"), QStringLiteral("LET"),
+        QStringLiteral("GOTO"), QStringLiteral("RUN"), QStringLiteral("IF"), QStringLiteral("RESTORE"),
+        QStringLiteral("GOSUB"), QStringLiteral("RETURN"), QStringLiteral("REM"), QStringLiteral("STOP"),
+        QStringLiteral("ON"), QStringLiteral("WAIT"), QStringLiteral("LOAD"), QStringLiteral("SAVE"),
+        QStringLiteral("VERIFY"), QStringLiteral("DEF"), QStringLiteral("POKE"), QStringLiteral("PRINT"),
+        QStringLiteral("CONT"), QStringLiteral("LIST"), QStringLiteral("CLR"), QStringLiteral("CMD"),
+        QStringLiteral("SYS"), QStringLiteral("OPEN"), QStringLiteral("CLOSE"), QStringLiteral("GET"),
+        QStringLiteral("NEW"), QStringLiteral("TO"), QStringLiteral("FN"), QStringLiteral("SPC"),
+        QStringLiteral("TAB"), QStringLiteral("THEN"), QStringLiteral("NOT"), QStringLiteral("STEP"),
+        QStringLiteral("AND"), QStringLiteral("OR")
     };
 
     static const QStringList emptyList;
@@ -66,29 +37,12 @@ const QStringList &BasicLanguageDefinition::keywords(const QString &dialectId)
 const QStringList &BasicLanguageDefinition::functions(const QString &dialectId)
 {
     static const QStringList basicFunctions = {
-        QStringLiteral("SGN"),
-        QStringLiteral("INT"),
-        QStringLiteral("ABS"),
-        QStringLiteral("USR"),
-        QStringLiteral("FRE"),
-        QStringLiteral("POS"),
-        QStringLiteral("SQR"),
-        QStringLiteral("RND"),
-        QStringLiteral("LOG"),
-        QStringLiteral("EXP"),
-        QStringLiteral("COS"),
-        QStringLiteral("SIN"),
-        QStringLiteral("TAN"),
-        QStringLiteral("ATN"),
-        QStringLiteral("PEEK"),
-        QStringLiteral("LEN"),
-        QStringLiteral("STR$"),
-        QStringLiteral("VAL"),
-        QStringLiteral("ASC"),
-        QStringLiteral("CHR$"),
-        QStringLiteral("LEFT$"),
-        QStringLiteral("RIGHT$"),
-        QStringLiteral("MID$")
+        QStringLiteral("SGN"), QStringLiteral("INT"), QStringLiteral("ABS"), QStringLiteral("USR"),
+        QStringLiteral("FRE"), QStringLiteral("POS"), QStringLiteral("SQR"), QStringLiteral("RND"),
+        QStringLiteral("LOG"), QStringLiteral("EXP"), QStringLiteral("COS"), QStringLiteral("SIN"),
+        QStringLiteral("TAN"), QStringLiteral("ATN"), QStringLiteral("PEEK"), QStringLiteral("LEN"),
+        QStringLiteral("STR$"), QStringLiteral("VAL"), QStringLiteral("ASC"), QStringLiteral("CHR$"),
+        QStringLiteral("LEFT$"), QStringLiteral("RIGHT$"), QStringLiteral("MID$")
     };
 
     static const QStringList emptyList;
@@ -149,38 +103,14 @@ BasicLanguageElementType BasicLanguageDefinition::elementType(const QString &wor
 const QStringList &BasicLanguageDefinition::statementCommands(const QString &dialectId)
 {
     static const QStringList basicStatementCommands = {
-        QStringLiteral("END"),
-        QStringLiteral("FOR"),
-        QStringLiteral("NEXT"),
-        QStringLiteral("DATA"),
-        QStringLiteral("INPUT"),
-        QStringLiteral("DIM"),
-        QStringLiteral("READ"),
-        QStringLiteral("LET"),
-        QStringLiteral("GOTO"),
-        QStringLiteral("RUN"),
-        QStringLiteral("IF"),
-        QStringLiteral("RESTORE"),
-        QStringLiteral("GOSUB"),
-        QStringLiteral("RETURN"),
-        QStringLiteral("REM"),
-        QStringLiteral("STOP"),
-        QStringLiteral("ON"),
-        QStringLiteral("WAIT"),
-        QStringLiteral("LOAD"),
-        QStringLiteral("SAVE"),
-        QStringLiteral("VERIFY"),
-        QStringLiteral("DEF"),
-        QStringLiteral("POKE"),
-        QStringLiteral("PRINT"),
-        QStringLiteral("CONT"),
-        QStringLiteral("LIST"),
-        QStringLiteral("CLR"),
-        QStringLiteral("CMD"),
-        QStringLiteral("SYS"),
-        QStringLiteral("OPEN"),
-        QStringLiteral("CLOSE"),
-        QStringLiteral("GET"),
+        QStringLiteral("END"), QStringLiteral("FOR"), QStringLiteral("NEXT"), QStringLiteral("DATA"),
+        QStringLiteral("INPUT"), QStringLiteral("DIM"), QStringLiteral("READ"), QStringLiteral("LET"),
+        QStringLiteral("GOTO"), QStringLiteral("RUN"), QStringLiteral("IF"), QStringLiteral("RESTORE"),
+        QStringLiteral("GOSUB"), QStringLiteral("RETURN"), QStringLiteral("REM"), QStringLiteral("STOP"),
+        QStringLiteral("ON"), QStringLiteral("WAIT"), QStringLiteral("LOAD"), QStringLiteral("SAVE"),
+        QStringLiteral("VERIFY"), QStringLiteral("DEF"), QStringLiteral("POKE"), QStringLiteral("PRINT"),
+        QStringLiteral("CONT"), QStringLiteral("LIST"), QStringLiteral("CLR"), QStringLiteral("CMD"),
+        QStringLiteral("SYS"), QStringLiteral("OPEN"), QStringLiteral("CLOSE"), QStringLiteral("GET"),
         QStringLiteral("NEW")
     };
 
@@ -204,4 +134,105 @@ bool BasicLanguageDefinition::isStatementCommand(const QString &word, const QStr
     }
 
     return false;
+}
+
+
+int BasicLanguageDefinition::tokenValue(const QString &word, const QString &dialectId)
+{
+    if (!supportsDialect(dialectId))
+        return -1;
+
+    static const QHash<QString, int> tokenValues = {
+        { QStringLiteral("END"), 0x80 },
+        { QStringLiteral("FOR"), 0x81 },
+        { QStringLiteral("NEXT"), 0x82 },
+        { QStringLiteral("DATA"), 0x83 },
+        { QStringLiteral("INPUT#"), 0x84 },
+        { QStringLiteral("INPUT"), 0x85 },
+        { QStringLiteral("DIM"), 0x86 },
+        { QStringLiteral("READ"), 0x87 },
+        { QStringLiteral("LET"), 0x88 },
+        { QStringLiteral("GOTO"), 0x89 },
+        { QStringLiteral("RUN"), 0x8A },
+        { QStringLiteral("IF"), 0x8B },
+        { QStringLiteral("RESTORE"), 0x8C },
+        { QStringLiteral("GOSUB"), 0x8D },
+        { QStringLiteral("RETURN"), 0x8E },
+        { QStringLiteral("REM"), 0x8F },
+        { QStringLiteral("STOP"), 0x90 },
+        { QStringLiteral("ON"), 0x91 },
+        { QStringLiteral("WAIT"), 0x92 },
+        { QStringLiteral("LOAD"), 0x93 },
+        { QStringLiteral("SAVE"), 0x94 },
+        { QStringLiteral("VERIFY"), 0x95 },
+        { QStringLiteral("DEF"), 0x96 },
+        { QStringLiteral("POKE"), 0x97 },
+        { QStringLiteral("PRINT#"), 0x98 },
+        { QStringLiteral("PRINT"), 0x99 },
+        { QStringLiteral("CONT"), 0x9A },
+        { QStringLiteral("LIST"), 0x9B },
+        { QStringLiteral("CLR"), 0x9C },
+        { QStringLiteral("CMD"), 0x9D },
+        { QStringLiteral("SYS"), 0x9E },
+        { QStringLiteral("OPEN"), 0x9F },
+        { QStringLiteral("CLOSE"), 0xA0 },
+        { QStringLiteral("GET"), 0xA1 },
+        { QStringLiteral("NEW"), 0xA2 },
+        { QStringLiteral("TAB("), 0xA3 },
+        { QStringLiteral("TO"), 0xA4 },
+        { QStringLiteral("FN"), 0xA5 },
+        { QStringLiteral("SPC("), 0xA6 },
+        { QStringLiteral("THEN"), 0xA7 },
+        { QStringLiteral("NOT"), 0xA8 },
+        { QStringLiteral("STEP"), 0xA9 },
+        { QStringLiteral("AND"), 0xAF },
+        { QStringLiteral("OR"), 0xB0 },
+        { QStringLiteral("SGN"), 0xB4 },
+        { QStringLiteral("INT"), 0xB5 },
+        { QStringLiteral("ABS"), 0xB6 },
+        { QStringLiteral("USR"), 0xB7 },
+        { QStringLiteral("FRE"), 0xB8 },
+        { QStringLiteral("POS"), 0xB9 },
+        { QStringLiteral("SQR"), 0xBA },
+        { QStringLiteral("RND"), 0xBB },
+        { QStringLiteral("LOG"), 0xBC },
+        { QStringLiteral("EXP"), 0xBD },
+        { QStringLiteral("COS"), 0xBE },
+        { QStringLiteral("SIN"), 0xBF },
+        { QStringLiteral("TAN"), 0xC0 },
+        { QStringLiteral("ATN"), 0xC1 },
+        { QStringLiteral("PEEK"), 0xC2 },
+        { QStringLiteral("LEN"), 0xC3 },
+        { QStringLiteral("STR$"), 0xC4 },
+        { QStringLiteral("VAL"), 0xC5 },
+        { QStringLiteral("ASC"), 0xC6 },
+        { QStringLiteral("CHR$"), 0xC7 },
+        { QStringLiteral("LEFT$"), 0xC8 },
+        { QStringLiteral("RIGHT$"), 0xC9 },
+        { QStringLiteral("MID$"), 0xCA },
+        { QStringLiteral("GO TO"), 0xCB },
+        { QStringLiteral("GO SUB"), 0xCC }
+    };
+
+    return tokenValues.value(word.toUpper(), -1);
+}
+
+
+int BasicLanguageDefinition::operatorTokenValue(QChar character, const QString &dialectId)
+{
+    if (!supportsDialect(dialectId))
+        return -1;
+
+    switch (character.unicode())
+    {
+    case '+': return 0xAA;
+    case '-': return 0xAB;
+    case '*': return 0xAC;
+    case '/': return 0xAD;
+    case '^': return 0xAE;
+    case '>': return 0xB1;
+    case '=': return 0xB2;
+    case '<': return 0xB3;
+    default: return -1;
+    }
 }

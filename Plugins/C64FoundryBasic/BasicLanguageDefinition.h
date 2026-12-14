@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QChar>
 #include <QString>
 #include <QStringList>
 
@@ -27,4 +28,7 @@ public:
     static bool isStatementCommand(const QString &word, const QString &dialectId);
 
     static BasicLanguageElementType elementType(const QString &word, const QString &dialectId);
+
+    static int tokenValue(const QString &word, const QString &dialectId);
+    static int operatorTokenValue(QChar character, const QString &dialectId);
 };
