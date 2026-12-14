@@ -2,6 +2,7 @@
 
 #include <QDebug>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QSet>
 
@@ -4209,3 +4210,146 @@ bool IECFoundryDisk::markSectorAllocatedInBam(
 
     return true;
 }
+
+
+bool IECFoundryDisk::createImage(
+    const QString& fileName,
+    const QByteArray& diskName,
+    const QByteArray& diskId)
+{
+    m_lastError.clear();
+
+    if (fileName.isEmpty())
+    {
+        m_lastError = QStringLiteral("Es wurde kein Ausgabepfad für das Disk-Image angegeben.");
+        return false;
+    }
+
+    if (!m_fileWriteStates.isEmpty())
+    {
+        m_lastError = QStringLiteral("Es sind noch Dateischreibvorgänge geöffnet.");
+        return false;
+    }
+
+    const QString previousFileName = m_imageFileName;
+    const QByteArray previousImageData = m_imageData;
+    const bool previousImageValid = m_imageValid;
+    const bool previousImageModified = m_imageModified;
+
+    m_imageFileName = fileName;
+    m_imageData = QByteArray(174848, '\0');
+    m_imageValid = true;
+    m_imageModified = false;
+
+    if (!formatDisk(diskName, diskId))
+    {
+        const QString formatError = m_lastError.isEmpty()
+        ? QStringLiteral("Das Disk-Image konnte nicht formatiert werden.")
+        : m_lastError;
+
+        m_imageFileName = previousFileName;
+        m_imageData = previousImageData;
+        m_imageValid = previousImageValid;
+        m_imageModified = previousImageModified;
+
+        m_lastError = formatError;
+        return false;
+    }
+
+    m_imageModified = true;
+    setDosStatus(0, QByteArrayLiteral("OK"));
+
+    return true;
+}
+
+
+bool IECFoundryDisk::addHostFile(const QString& filePath, const bool programFile)
+{
+    m_lastError.clear();
+
+    if (!imageValid())
+    {
+        m_lastError = QStringLiteral("Es ist kein Disk-Image zum Hinzufügen einer Datei geladen.");
+        setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
+        return false;
+    }
+
+    const QFileInfo fileInfo(filePath);
+
+    if (!fileInfo.exists() || !fileInfo.isFile())
+    {
+        m_lastError = QStringLiteral("Die Quelldatei existiert nicht oder ist keine reguläre Datei: %1").arg(filePath);
+        return false;
+    }
+
+    const QString hostFileName = fileInfo.fileName();
+    const QByteArray diskFileName = hostFileName.toLatin1();
+
+    if (diskFileName.isEmpty() || QString::fromLatin1(diskFileName) != hostFileName)
+    {
+        m_lastError = QStringLiteral("Der Dateiname kann nicht unverändert als C64-Disk-Dateiname übernommen werden: %1").arg(hostFileName);
+        return false;
+    }
+
+    if (diskFileName.size() > 16)
+    {
+        m_lastError = QStringLiteral("Der Dateiname ist länger als die auf einer C64-Disk erlaubten 16 Zeichen: %1").arg(hostFileName);
+        return false;
+    }
+
+    QFile file(filePath);
+
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        m_lastError = QStringLiteral("Die Quelldatei konnte nicht geöffnet werden: %1\n%2").arg(filePath, file.errorString());
+        return false;
+    }
+
+    const QByteArray data = file.readAll();
+
+    if (file.error() != QFileDevice::NoError)
+    {
+        m_lastError = QStringLiteral("Fehler beim Lesen der Quelldatei: %1\n%2").arg(filePath, file.errorString());
+        return false;
+    }
+
+    if (programFile)
+    {
+        if (data.size() < 2)
+        {
+            m_lastError = QStringLiteral("Die PRG-Datei ist ungültig oder zu kurz: %1").arg(filePath);
+            return false;
+        }
+
+        if (!savePrgFile(diskFileName, data))
+        {
+            m_lastError = QStringLiteral("Die PRG-Datei konnte nicht auf die Disk übernommen werden: %1\n%2").arg(hostFileName, m_lastError);
+            return false;
+        }
+
+        return true;
+    }
+
+    if (!beginFileWrite(0, diskFileName, true))
+    {
+        m_lastError = QStringLiteral("Die SEQ-Datei konnte nicht angelegt werden: %1").arg(hostFileName);
+        return false;
+    }
+
+    if (!data.isEmpty() && !appendFileWriteData(0, data))
+    {
+        const QString writeError = m_lastError;
+        cancelFileWrite(0);
+        m_lastError = QStringLiteral("Die SEQ-Datei konnte nicht geschrieben werden: %1\n%2").arg(hostFileName, writeError);
+        return false;
+    }
+
+    if (!finishFileWrite(0))
+    {
+        m_lastError = QStringLiteral("Die SEQ-Datei konnte nicht abgeschlossen werden: %1").arg(hostFileName);
+        return false;
+    }
+
+    return true;
+}
+

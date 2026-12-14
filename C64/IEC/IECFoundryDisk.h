@@ -75,6 +75,8 @@ public:
     bool imageModified() const;
 
     bool insertImage(const QString& fileName);
+    bool createImage(const QString& fileName, const QByteArray& diskName, const QByteArray& diskId);
+    bool addHostFile(const QString& filePath, bool programFile);
     bool ejectImage();
     bool saveImage();
 
