@@ -11,7 +11,7 @@ bool BasicLanguageDefinition::supportsDialect(const QString &dialectId)
 
 const QStringList &BasicLanguageDefinition::keywords(const QString &dialectId)
 {
-    static const QStringList basicKeywords = {
+    static const QStringList basicV2Keywords = {
         QStringLiteral("END"), QStringLiteral("FOR"), QStringLiteral("NEXT"), QStringLiteral("DATA"),
         QStringLiteral("INPUT"), QStringLiteral("DIM"), QStringLiteral("READ"), QStringLiteral("LET"),
         QStringLiteral("GOTO"), QStringLiteral("RUN"), QStringLiteral("IF"), QStringLiteral("RESTORE"),
@@ -25,18 +25,31 @@ const QStringList &BasicLanguageDefinition::keywords(const QString &dialectId)
         QStringLiteral("AND"), QStringLiteral("OR")
     };
 
+    static const QStringList hareKeywords = {
+        QStringLiteral("END"), QStringLiteral("FOR"), QStringLiteral("NEXT"),
+        QStringLiteral("INPUT"), QStringLiteral("GET"), QStringLiteral("POKE"),
+        QStringLiteral("SYS"), QStringLiteral("GOTO"), QStringLiteral("CLR"),
+        QStringLiteral("GOSUB"), QStringLiteral("RETURN"), QStringLiteral("IF"),
+        QStringLiteral("THEN"), QStringLiteral("THENGOTO"), QStringLiteral("LOAD"),
+        QStringLiteral("SAVE"), QStringLiteral("REM"), QStringLiteral("LET"),
+        QStringLiteral("RND"), QStringLiteral("CMD"), QStringLiteral("CMD0"),
+        QStringLiteral("CMD1"), QStringLiteral("PRINT")
+    };
+
     static const QStringList emptyList;
 
-    if (!supportsDialect(dialectId))
-        return emptyList;
+    if (dialectId == QStringLiteral("V2"))
+        return basicV2Keywords;
 
-    return basicKeywords;
+    if (dialectId == QStringLiteral("HARE"))
+        return hareKeywords;
+
+    return emptyList;
 }
-
 
 const QStringList &BasicLanguageDefinition::functions(const QString &dialectId)
 {
-    static const QStringList basicFunctions = {
+    static const QStringList basicV2Functions = {
         QStringLiteral("SGN"), QStringLiteral("INT"), QStringLiteral("ABS"), QStringLiteral("USR"),
         QStringLiteral("FRE"), QStringLiteral("POS"), QStringLiteral("SQR"), QStringLiteral("RND"),
         QStringLiteral("LOG"), QStringLiteral("EXP"), QStringLiteral("COS"), QStringLiteral("SIN"),
@@ -45,14 +58,22 @@ const QStringList &BasicLanguageDefinition::functions(const QString &dialectId)
         QStringLiteral("LEFT$"), QStringLiteral("RIGHT$"), QStringLiteral("MID$")
     };
 
+    static const QStringList hareFunctions = {
+        QStringLiteral("AND"), QStringLiteral("OR"), QStringLiteral("PEEK"),
+        QStringLiteral("VAL"), QStringLiteral("LEN"), QStringLiteral("ASC"),
+        QStringLiteral("CHR$"), QStringLiteral("STR$")
+    };
+
     static const QStringList emptyList;
 
-    if (!supportsDialect(dialectId))
-        return emptyList;
+    if (dialectId == QStringLiteral("V2"))
+        return basicV2Functions;
 
-    return basicFunctions;
+    if (dialectId == QStringLiteral("HARE"))
+        return hareFunctions;
+
+    return emptyList;
 }
-
 
 bool BasicLanguageDefinition::isKeyword(const QString &word, const QString &dialectId)
 {
@@ -102,7 +123,7 @@ BasicLanguageElementType BasicLanguageDefinition::elementType(const QString &wor
 
 const QStringList &BasicLanguageDefinition::statementCommands(const QString &dialectId)
 {
-    static const QStringList basicStatementCommands = {
+    static const QStringList basicV2StatementCommands = {
         QStringLiteral("END"), QStringLiteral("FOR"), QStringLiteral("NEXT"), QStringLiteral("DATA"),
         QStringLiteral("INPUT"), QStringLiteral("DIM"), QStringLiteral("READ"), QStringLiteral("LET"),
         QStringLiteral("GOTO"), QStringLiteral("RUN"), QStringLiteral("IF"), QStringLiteral("RESTORE"),
@@ -114,14 +135,26 @@ const QStringList &BasicLanguageDefinition::statementCommands(const QString &dia
         QStringLiteral("NEW")
     };
 
+    static const QStringList hareStatementCommands = {
+        QStringLiteral("END"), QStringLiteral("FOR"), QStringLiteral("NEXT"),
+        QStringLiteral("INPUT"), QStringLiteral("GET"), QStringLiteral("POKE"),
+        QStringLiteral("SYS"), QStringLiteral("GOTO"), QStringLiteral("CLR"),
+        QStringLiteral("GOSUB"), QStringLiteral("RETURN"), QStringLiteral("IF"),
+        QStringLiteral("LOAD"), QStringLiteral("SAVE"), QStringLiteral("REM"),
+        QStringLiteral("LET"), QStringLiteral("RND"), QStringLiteral("CMD"),
+        QStringLiteral("CMD0"), QStringLiteral("CMD1"), QStringLiteral("PRINT")
+    };
+
     static const QStringList emptyList;
 
-    if (!supportsDialect(dialectId))
-        return emptyList;
+    if (dialectId == QStringLiteral("V2"))
+        return basicV2StatementCommands;
 
-    return basicStatementCommands;
+    if (dialectId == QStringLiteral("HARE"))
+        return hareStatementCommands;
+
+    return emptyList;
 }
-
 
 bool BasicLanguageDefinition::isStatementCommand(const QString &word, const QString &dialectId)
 {
