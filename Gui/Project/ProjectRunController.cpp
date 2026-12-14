@@ -1,16 +1,28 @@
 #include "ProjectRunController.h"
 
+#include <QTimer>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QSharedPointer>
+
+#include "Configuration/C64Configuration.h"
+#include "Configuration/ConfigurationManager.h"
 
 #include "Emulator/EmulatorController.h"
 #include "Emulator/EmulatorResponse.h"
 
+#include "C64/IEC/IECDeviceConfiguration.h"
+#include "C64/IEC/IECDeviceRequest.h"
+#include "C64/IEC/IECFoundryDriveConfiguration.h"
+#include "C64/IEC/IECFoundryDiskConfiguration.h"
+#include "C64/IEC/IECResponse.h"
+
 #include "Gui/Project/ProjectExplorer.h"
 
 #include "Project/Project.h"
+#include "Project/ProjectDisk.h"
+#include "Project/ProjectExecutable.h"
 #include "Project/ProjectRun.h"
-#include "Project/ProjectRunStep.h"
 
 #include "Storage/PRG/C64PRGFile.h"
 
@@ -18,15 +30,23 @@
 ProjectRunController::ProjectRunController(
     Project *project,
     EmulatorController *emulatorController,
+    ConfigurationManager *configurationManager,
     ProjectExplorer *projectExplorer,
     QWidget *dialogParent,
     QObject *parent)
     : QObject(parent)
     , m_ptrProject(project)
     , m_ptrEmulatorController(emulatorController)
+    , m_ptrConfigurationManager(configurationManager)
     , m_ptrProjectExplorer(projectExplorer)
     , m_ptrDialogParent(dialogParent)
 {
+    m_ptrRunKeyTimer = new QTimer(this);
+    m_ptrRunKeyTimer->setSingleShot(true);
+
+    connect(m_ptrRunKeyTimer, &QTimer::timeout,
+            this, &ProjectRunController::onRunKeyPressTimeout);
+
     if (m_ptrEmulatorController != nullptr)
     {
         connect(m_ptrEmulatorController, &EmulatorController::stateChanged,
@@ -34,6 +54,9 @@ ProjectRunController::ProjectRunController(
 
         connect(m_ptrEmulatorController, &EmulatorController::requestDone,
                 this, &ProjectRunController::onEmulatorRequestDone);
+
+        connect(m_ptrEmulatorController, &EmulatorController::iecRequestDone,
+                this, &ProjectRunController::onIECRequestDone);
     }
 
     if (m_ptrProjectExplorer != nullptr)
@@ -42,7 +65,6 @@ ProjectRunController::ProjectRunController(
                 this, &ProjectRunController::run);
     }
 }
-
 
 void ProjectRunController::run(const QString &requestedRunName)
 {
@@ -56,8 +78,12 @@ void ProjectRunController::run(const QString &requestedRunName)
         return;
     }
 
-    if (m_ptrProject == nullptr || m_ptrEmulatorController == nullptr)
+    if (m_ptrProject == nullptr ||
+        m_ptrEmulatorController == nullptr ||
+        m_ptrConfigurationManager == nullptr)
+    {
         return;
+    }
 
     if (m_ptrProject->projectFilePath().isEmpty())
     {
@@ -96,77 +122,351 @@ void ProjectRunController::run(const QString &requestedRunName)
         return;
     }
 
-    QList<C64PRGFile> programs;
+    QMap<int, C64PRGFile> programs;
 
     for (int i = 0; i < projectRun->steps().size(); ++i)
     {
         const ProjectRunStep &step = projectRun->steps().at(i);
 
-        if (step.type() != ProjectRunStepType::LoadPRG)
+        if (step.type() == ProjectRunStepType::LoadDisk)
         {
-            QMessageBox::warning(
-                m_ptrDialogParent,
-                tr("Run"),
-                tr("The run configuration '%1' contains an unsupported operation.").arg(runName));
+            const ProjectDisk *projectDisk = m_ptrProject->disk(step.value());
 
-            return;
+            if (projectDisk == nullptr)
+            {
+                QMessageBox::critical(
+                    m_ptrDialogParent,
+                    tr("Run"),
+                    tr("The Disk '%1' referenced by the Run configuration does not exist.")
+                        .arg(step.value()));
+
+                return;
+            }
+
+            const QString diskPath = m_ptrProject->buildOutputPath(projectDisk->output());
+            const QFileInfo diskInfo(diskPath);
+
+            if (!diskInfo.isFile() || !diskInfo.isReadable())
+            {
+                QMessageBox::critical(
+                    m_ptrDialogParent,
+                    tr("Run"),
+                    tr("The Disk image could not be found or read:\n%1").arg(diskPath));
+
+                return;
+            }
+
+            quint64 deviceId = 0;
+
+            if (!findDriveConfiguration(step.deviceNumber(), deviceId))
+            {
+                QMessageBox::critical(
+                    m_ptrDialogParent,
+                    tr("Run"),
+                    tr("No enabled FoundryDrive is configured for IEC device number %1.")
+                        .arg(step.deviceNumber()));
+
+                return;
+            }
         }
-
-        if (step.value().isEmpty())
+        else if (step.type() == ProjectRunStepType::LoadPRG)
         {
-            QMessageBox::warning(
-                m_ptrDialogParent,
-                tr("Run"),
-                tr("The run configuration '%1' contains an empty PRG file path.").arg(runName));
+            const ProjectExecutable *executable = m_ptrProject->executable(step.value());
 
-            return;
+            if (executable == nullptr)
+            {
+                QMessageBox::critical(
+                    m_ptrDialogParent,
+                    tr("Run"),
+                    tr("The Executable '%1' referenced by the Run configuration does not exist.")
+                        .arg(step.value()));
+
+                return;
+            }
+
+            const QString programPath = m_ptrProject->buildOutputPath(executable->output());
+
+            C64PRGFile program;
+
+            if (!program.load(programPath))
+            {
+                QMessageBox::critical(
+                    m_ptrDialogParent,
+                    tr("Run"),
+                    tr("The PRG file could not be loaded:\n%1\n\n%2")
+                        .arg(programPath, program.errorString()));
+
+                return;
+            }
+
+            programs.insert(i, program);
         }
-
-        const QString programPath = m_ptrProject->buildOutputPath(step.value());
-
-        C64PRGFile program;
-
-        if (!program.load(programPath))
-        {
-            QMessageBox::critical(
-                m_ptrDialogParent,
-                tr("Run"),
-                tr("The PRG file could not be loaded:\n%1\n\n%2")
-                    .arg(programPath, program.errorString()));
-
-            return;
-        }
-
-        programs.append(program);
-    }
-
-    if (programs.isEmpty())
-    {
-        QMessageBox::warning(
-            m_ptrDialogParent,
-            tr("Run"),
-            tr("The run configuration '%1' does not contain any operations.").arg(runName));
-
-        return;
     }
 
     m_runName = runName;
+    m_steps = projectRun->steps();
     m_programs = programs;
-    m_nextProgramIndex = 0;
+    m_currentStepIndex = 0;
+    m_runKeys.clear();
+    m_runKeyIndex = 0;
+    m_pendingRequestId = 0;
+    m_pendingIECRequestId = 0;
+    m_pendingOperation = PendingOperation::None;
+    m_bResumeAfterLoad = false;
     m_bRunActive = true;
 
     if (m_emulatorState == Emulator::State::PoweredOff)
     {
         requestPowerOn();
     }
-    else if (m_emulatorState == Emulator::State::Running)
+    else if (m_emulatorState == Emulator::State::Paused)
     {
-        requestPause(true);
+        requestPause(false, PendingOperation::ResumeAtStart);
     }
     else
     {
-        loadNextProgram();
+        advanceRun();
     }
+}
+
+
+bool ProjectRunController::findDriveConfiguration(const quint8 deviceNumber, quint64 &deviceId) const
+{
+    if (m_ptrConfigurationManager == nullptr)
+        return false;
+
+    const C64Configuration *ptrActiveConfiguration =
+        m_ptrConfigurationManager->activeConfiguration();
+
+    if (ptrActiveConfiguration == nullptr)
+        return false;
+
+    for (const QSharedPointer<IECDeviceConfiguration> &configuration : ptrActiveConfiguration->iecDevices)
+    {
+        if (configuration.isNull() ||
+            configuration->type() != IECDeviceType::FoundryDrive ||
+            !configuration->enabled())
+        {
+            continue;
+        }
+
+        const IECFoundryDriveConfiguration *ptrDriveConfiguration =
+            dynamic_cast<const IECFoundryDriveConfiguration *>(configuration.data());
+
+        if (ptrDriveConfiguration == nullptr)
+            continue;
+
+        const int slotIndex =
+            static_cast<int>(deviceNumber) -
+            static_cast<int>(ptrDriveConfiguration->startDeviceNumber());
+
+        if (slotIndex < 0 || slotIndex >= ptrDriveConfiguration->slotCount())
+            continue;
+
+        const IECFoundryDiskConfiguration *ptrDiskConfiguration =
+            ptrDriveConfiguration->diskConfiguration(slotIndex);
+
+        if (ptrDiskConfiguration == nullptr || !ptrDiskConfiguration->enabled())
+            return false;
+
+        deviceId = configuration->id();
+
+        return deviceId != 0;
+    }
+
+    return false;
+}
+
+
+void ProjectRunController::advanceRun()
+{
+    if (!m_bRunActive || m_ptrEmulatorController == nullptr)
+        return;
+
+    if (m_currentStepIndex >= m_steps.size())
+    {
+        finishRun();
+        return;
+    }
+
+    if (m_emulatorState == Emulator::State::PoweredOff)
+    {
+        failRun(tr("The emulator was switched off while executing '%1'.").arg(m_runName));
+        return;
+    }
+
+    const ProjectRunStep &step = m_steps.at(m_currentStepIndex);
+
+    switch (step.type())
+    {
+    case ProjectRunStepType::ResetHard:
+        submitEmulatorRequest(
+            new EmulatorRequestHardReset(),
+            PendingOperation::ResetHard);
+        return;
+
+    case ProjectRunStepType::ResetSoft:
+        submitEmulatorRequest(
+            new EmulatorRequestSoftReset(),
+            PendingOperation::ResetSoft);
+        return;
+
+    case ProjectRunStepType::LoadDisk:
+    {
+        const ProjectDisk *projectDisk = m_ptrProject->disk(step.value());
+
+        if (projectDisk == nullptr)
+        {
+            failRun(tr("The Disk '%1' does not exist.").arg(step.value()));
+            return;
+        }
+
+        quint64 deviceId = 0;
+
+        if (!findDriveConfiguration(step.deviceNumber(), deviceId))
+        {
+            failRun(tr("No enabled FoundryDrive is configured for IEC device number %1.")
+                        .arg(step.deviceNumber()));
+            return;
+        }
+
+        const QString diskPath =
+            m_ptrProject->buildOutputPath(projectDisk->output());
+
+        m_pendingOperation = PendingOperation::LoadDisk;
+        m_pendingIECRequestId = m_ptrEmulatorController->request(
+            new IECFoundryDriveInsertImageRequest(
+                deviceId,
+                step.deviceNumber(),
+                diskPath));
+
+        if (m_pendingIECRequestId == 0)
+            failRun(tr("The LOAD_DISK request could not be submitted."));
+
+        return;
+    }
+
+    case ProjectRunStepType::LoadPRG:
+    {
+        if (!m_programs.contains(m_currentStepIndex))
+        {
+            failRun(tr("The PRG file for Executable '%1' was not prepared.")
+                        .arg(step.value()));
+            return;
+        }
+
+        m_currentProgram = m_programs.value(m_currentStepIndex);
+        m_bResumeAfterLoad = true;
+
+        if (m_emulatorState == Emulator::State::Running)
+        {
+            requestPause(true, PendingOperation::PauseForLoad);
+        }
+        else if (m_emulatorState == Emulator::State::Paused)
+        {
+            submitEmulatorRequest(
+                new EmulatorRequestLoadProgram(
+                    m_currentProgram.loadAddress(),
+                    m_currentProgram.data()),
+                PendingOperation::LoadProgram);
+        }
+        else
+        {
+            failRun(tr("The emulator is not available for LOAD_PRG."));
+        }
+
+        return;
+    }
+
+    case ProjectRunStepType::Run:
+        m_runKeys.clear();
+        m_runKeys.append(C64Key::KeyR);
+        m_runKeys.append(C64Key::KeyU);
+        m_runKeys.append(C64Key::KeyN);
+        m_runKeys.append(C64Key::Return);
+        m_runKeyIndex = 0;
+        requestRunKeyPress();
+        return;
+
+    default:
+        failRun(tr("The Run configuration contains an unknown operation."));
+        return;
+    }
+}
+
+
+void ProjectRunController::submitEmulatorRequest(EmulatorRequest *request, PendingOperation operation)
+{
+    if (request == nullptr || m_ptrEmulatorController == nullptr)
+    {
+        delete request;
+        failRun(tr("The emulator request could not be created."));
+        return;
+    }
+
+    m_pendingOperation = operation;
+    m_pendingRequestId = m_ptrEmulatorController->request(request);
+
+    if (m_pendingRequestId == 0)
+        failRun(tr("The emulator request could not be submitted."));
+}
+
+
+void ProjectRunController::requestPowerOn()
+{
+    submitEmulatorRequest(
+        new EmulatorRequestPowerOn(),
+        PendingOperation::PowerOn);
+}
+
+
+void ProjectRunController::requestPause(const bool paused, PendingOperation operation)
+{
+    submitEmulatorRequest(
+        new EmulatorRequestPause(paused),
+        operation);
+}
+
+
+void ProjectRunController::requestRunKeyPress()
+{
+    if (!m_bRunActive ||
+        m_runKeyIndex < 0 ||
+        m_runKeyIndex >= m_runKeys.size())
+    {
+        failRun(tr("The RUN keyboard sequence is invalid."));
+        return;
+    }
+
+    const InputEvent event = {
+        InputEventType::KeyPress,
+        m_runKeys.at(m_runKeyIndex)
+    };
+
+    submitEmulatorRequest(
+        new EmulatorRequestInput(event),
+        PendingOperation::RunKeyPress);
+}
+
+
+void ProjectRunController::requestRunKeyRelease()
+{
+    if (!m_bRunActive ||
+        m_runKeyIndex < 0 ||
+        m_runKeyIndex >= m_runKeys.size())
+    {
+        failRun(tr("The RUN keyboard sequence is invalid."));
+        return;
+    }
+
+    const InputEvent event = {
+        InputEventType::KeyRelease,
+        m_runKeys.at(m_runKeyIndex)
+    };
+
+    submitEmulatorRequest(
+        new EmulatorRequestInput(event),
+        PendingOperation::RunKeyRelease);
 }
 
 
@@ -178,11 +478,13 @@ void ProjectRunController::onEmulatorStateChanged(Emulator::State state)
 
 void ProjectRunController::onEmulatorRequestDone(QSharedPointer<EmulatorResponse> response)
 {
-    if (response.isNull() || !m_bRunActive || m_pendingRequestId == 0)
+    if (response.isNull() ||
+        !m_bRunActive ||
+        m_pendingRequestId == 0 ||
+        response->id() != m_pendingRequestId)
+    {
         return;
-
-    if (response->id() != m_pendingRequestId)
-        return;
+    }
 
     const PendingOperation operation = m_pendingOperation;
 
@@ -195,108 +497,153 @@ void ProjectRunController::onEmulatorRequestDone(QSharedPointer<EmulatorResponse
         return;
     }
 
-    if (operation == PendingOperation::PowerOn)
+    switch (operation)
     {
-        requestPause(true);
+    case PendingOperation::PowerOn:
+    case PendingOperation::ResumeAtStart:
+        advanceRun();
         return;
-    }
 
-    if (operation == PendingOperation::PauseBeforeLoad)
-    {
-        loadNextProgram();
+    case PendingOperation::ResetHard:
+    case PendingOperation::ResetSoft:
+        ++m_currentStepIndex;
+        advanceRun();
         return;
-    }
 
-    if (operation == PendingOperation::LoadProgram)
-    {
-        ++m_nextProgramIndex;
-        loadNextProgram();
+    case PendingOperation::PauseForLoad:
+        submitEmulatorRequest(
+            new EmulatorRequestLoadProgram(
+                m_currentProgram.loadAddress(),
+                m_currentProgram.data()),
+            PendingOperation::LoadProgram);
         return;
-    }
 
-    if (operation == PendingOperation::Resume)
-    {
-        finishRun();
+    case PendingOperation::LoadProgram:
+        if (m_bResumeAfterLoad)
+        {
+            requestPause(false, PendingOperation::ResumeAfterLoad);
+        }
+        else
+        {
+            ++m_currentStepIndex;
+            advanceRun();
+        }
+        return;
+
+    case PendingOperation::ResumeAfterLoad:
+        m_bResumeAfterLoad = false;
+        ++m_currentStepIndex;
+        advanceRun();
+        return;
+
+    case PendingOperation::RunKeyPress:
+        if (m_ptrRunKeyTimer == nullptr)
+        {
+            failRun(tr("The RUN keyboard timer is not available."));
+            return;
+        }
+
+        m_ptrRunKeyTimer->start(50);
+        return;
+
+    case PendingOperation::RunKeyRelease:
+        ++m_runKeyIndex;
+
+        if (m_runKeyIndex < m_runKeys.size())
+        {
+            requestRunKeyPress();
+        }
+        else
+        {
+            m_runKeys.clear();
+            m_runKeyIndex = 0;
+            ++m_currentStepIndex;
+            advanceRun();
+        }
+
+        return;
+
+    default:
+        failRun(tr("The emulator returned an unexpected response while executing '%1'.").arg(m_runName));
+        return;
     }
 }
 
-
-void ProjectRunController::requestPowerOn()
+void ProjectRunController::onIECRequestDone(QSharedPointer<IECResponse> response)
 {
-    if (m_ptrEmulatorController == nullptr)
+    if (response.isNull() ||
+        !m_bRunActive ||
+        m_pendingIECRequestId == 0 ||
+        response->requestId() != m_pendingIECRequestId)
     {
-        failRun(tr("The emulator controller is not available."));
         return;
     }
 
-    m_pendingOperation = PendingOperation::PowerOn;
-    m_pendingRequestId = m_ptrEmulatorController->request(new EmulatorRequestPowerOn());
+    m_pendingIECRequestId = 0;
+    m_pendingOperation = PendingOperation::None;
 
-    if (m_pendingRequestId == 0)
-        failRun(tr("The emulator could not be started."));
-}
-
-
-void ProjectRunController::requestPause(bool paused)
-{
-    if (m_ptrEmulatorController == nullptr)
+    if (!response->success())
     {
-        failRun(tr("The emulator controller is not available."));
+        failRun(tr("The IEC device rejected LOAD_DISK while executing '%1'.").arg(m_runName));
         return;
     }
 
-    m_pendingOperation = paused ? PendingOperation::PauseBeforeLoad : PendingOperation::Resume;
-    m_pendingRequestId = m_ptrEmulatorController->request(new EmulatorRequestPause(paused));
-
-    if (m_pendingRequestId == 0)
-        failRun(tr("The emulator pause request could not be submitted."));
-}
-
-
-void ProjectRunController::loadNextProgram()
-{
-    if (!m_bRunActive || m_ptrEmulatorController == nullptr)
-        return;
-
-    if (m_nextProgramIndex >= m_programs.size())
-    {
-        requestPause(false);
-        return;
-    }
-
-    const C64PRGFile &program = m_programs.at(m_nextProgramIndex);
-
-    m_pendingOperation = PendingOperation::LoadProgram;
-    m_pendingRequestId = m_ptrEmulatorController->request(
-        new EmulatorRequestLoadProgram(program.loadAddress(), program.data()));
-
-    if (m_pendingRequestId == 0)
-        failRun(tr("The PRG load request could not be submitted."));
+    ++m_currentStepIndex;
+    advanceRun();
 }
 
 
 void ProjectRunController::finishRun()
 {
+    if (m_ptrRunKeyTimer != nullptr)
+        m_ptrRunKeyTimer->stop();
+
     m_bRunActive = false;
     m_pendingRequestId = 0;
+    m_pendingIECRequestId = 0;
     m_pendingOperation = PendingOperation::None;
-    m_programs.clear();
-    m_nextProgramIndex = 0;
-    m_runName.clear();
-}
 
+    m_steps.clear();
+    m_programs.clear();
+    m_currentStepIndex = 0;
+
+    m_runKeys.clear();
+    m_runKeyIndex = 0;
+
+    m_runName.clear();
+    m_bResumeAfterLoad = false;
+}
 
 void ProjectRunController::failRun(const QString &message)
 {
+    if (m_ptrRunKeyTimer != nullptr)
+        m_ptrRunKeyTimer->stop();
+
     m_bRunActive = false;
     m_pendingRequestId = 0;
+    m_pendingIECRequestId = 0;
     m_pendingOperation = PendingOperation::None;
+
+    m_steps.clear();
     m_programs.clear();
-    m_nextProgramIndex = 0;
+    m_currentStepIndex = 0;
+
+    m_runKeys.clear();
+    m_runKeyIndex = 0;
+
     m_runName.clear();
+    m_bResumeAfterLoad = false;
 
     QMessageBox::critical(
         m_ptrDialogParent,
         tr("Run Error"),
         message);
+}
+
+void ProjectRunController::onRunKeyPressTimeout()
+{
+    if (!m_bRunActive)
+        return;
+
+    requestRunKeyRelease();
 }

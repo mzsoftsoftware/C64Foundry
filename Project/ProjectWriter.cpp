@@ -456,7 +456,6 @@ void ProjectWriter::setError(const QString &message)
     }
 }
 
-
 bool ProjectWriter::writeRun(QString &text, const Project &project, const QString &name)
 {
     const ProjectRun *run = project.run(name);
@@ -488,18 +487,59 @@ bool ProjectWriter::writeRun(QString &text, const Project &project, const QStrin
     {
         const ProjectRunStep &step = run->steps().at(i);
 
-        if (step.type() == ProjectRunStepType::LoadPRG)
+        switch (step.type())
         {
-            if (step.value().isEmpty())
+        case ProjectRunStepType::ResetHard:
+            text.append("    RESET HARD\n");
+            break;
+
+        case ProjectRunStepType::ResetSoft:
+            text.append("    RESET SOFT\n");
+            break;
+
+        case ProjectRunStepType::LoadDisk:
+            if (step.deviceNumber() < 4 || step.deviceNumber() > 30 || step.value().isEmpty())
             {
-                setError(QString("Run configuration '%1' contains an empty LOAD_PRG filename.").arg(name));
+                setError(QString("Run configuration '%1' contains an invalid LOAD_DISK operation.").arg(name));
                 return false;
             }
 
-            text.append(QString("    LOAD_PRG %1\n").arg(quotedValue(step.value())));
-        }
-        else
-        {
+            if (!isValidIdentifier(step.value()))
+            {
+                setError(QString("Run configuration '%1' contains an invalid Disk name '%2'.").arg(name, step.value()));
+                return false;
+            }
+
+            if (project.disk(step.value()) == nullptr)
+            {
+                setError(QString("Run configuration '%1' references undefined Disk '%2'.").arg(name, step.value()));
+                return false;
+            }
+
+            text.append(QString("    LOAD_DISK %1 %2\n").arg(step.deviceNumber()).arg(step.value()));
+            break;
+
+        case ProjectRunStepType::LoadPRG:
+            if (step.value().isEmpty() || !isValidIdentifier(step.value()))
+            {
+                setError(QString("Run configuration '%1' contains an invalid LOAD_PRG Executable name.").arg(name));
+                return false;
+            }
+
+            if (project.executable(step.value()) == nullptr)
+            {
+                setError(QString("Run configuration '%1' references undefined Executable '%2'.").arg(name, step.value()));
+                return false;
+            }
+
+            text.append(QString("    LOAD_PRG %1\n").arg(step.value()));
+            break;
+
+        case ProjectRunStepType::Run:
+            text.append("    RUN\n");
+            break;
+
+        default:
             setError(QString("Run configuration '%1' contains an unknown operation.").arg(name));
             return false;
         }

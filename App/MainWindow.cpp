@@ -118,6 +118,7 @@ bool MainWindow::initialize()
     m_ptrProjectRunController = new ProjectRunController(
         &m_project,
         m_ptrEmulatorController,
+        m_ptrConfigurationManager,
         ui->treeView_ProjectExplorer,
         this,
         this);
@@ -632,9 +633,11 @@ void MainWindow::addRecentProject(const QString &projectPath)
 
 void MainWindow::onEmulatorStateChanged(Emulator::State state)
 {
-    const bool bPoweredOn = state != Emulator::State::PoweredOff;
+    const bool bRunning = state == Emulator::State::Running;
 
-    m_ptrKeyboardController->setEnabled(bPoweredOn);
-    ui->dockWidgetContents_VirtualKeyboard->setEnabled(bPoweredOn);
+    m_ptrKeyboardController->setEnabled(bRunning);
+    ui->dockWidgetContents_VirtualKeyboard->setEnabled(bRunning);
+
+    if (state == Emulator::State::Paused && ui->tabWidget_Sources->currentWidget() != nullptr)
+        ui->tabWidget_Sources->currentWidget()->setFocus();
 }
-

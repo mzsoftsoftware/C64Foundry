@@ -1034,7 +1034,6 @@ void ProjectParser::setError(const QString &message, const Token &token)
     m_errorColumn = token.column;
 }
 
-
 bool ProjectParser::parseRun(Project &project)
 {
     Token declarationToken = currentToken();
@@ -1071,7 +1070,7 @@ bool ProjectParser::parseRun(Project &project)
 
         if (currentToken().type != TokenType::Identifier)
         {
-            setError("Expected LOAD_PRG in Run declaration.", currentToken());
+            setError("Expected a Run operation.", currentToken());
             return false;
         }
 
@@ -1079,19 +1078,109 @@ bool ProjectParser::parseRun(Project &project)
         const QString stepName = currentToken().value;
         ++m_position;
 
-        if (stepName == "LOAD_PRG")
+        if (stepName == "RESET")
         {
-            QString filePath;
+            if (currentToken().type != TokenType::Identifier)
+            {
+                setError("Expected HARD or SOFT after RESET.", currentToken());
+                return false;
+            }
 
-            if (!readValue(filePath) || filePath.isEmpty())
+            const Token resetToken = currentToken();
+            const QString resetType = currentToken().value;
+            ++m_position;
+
+            if (resetType == "HARD")
+            {
+                run.addStep(ProjectRunStep(ProjectRunStepType::ResetHard));
+            }
+            else if (resetType == "SOFT")
+            {
+                run.addStep(ProjectRunStep(ProjectRunStepType::ResetSoft));
+            }
+            else
+            {
+                setError("Expected HARD or SOFT after RESET.", resetToken);
+                return false;
+            }
+        }
+        else if (stepName == "LOAD_DISK")
+        {
+            QString deviceNumberText;
+
+            if (!readValue(deviceNumberText))
             {
                 if (m_errorMessage.isEmpty())
-                    setError("The LOAD_PRG filename is missing.", currentToken());
+                    setError("The LOAD_DISK IEC device number is missing.", currentToken());
 
                 return false;
             }
 
-            run.addStep(ProjectRunStep(ProjectRunStepType::LoadPRG, filePath));
+            bool conversionOk = false;
+            const uint deviceNumber = deviceNumberText.toUInt(&conversionOk, 10);
+
+            if (!conversionOk || deviceNumber < 4 || deviceNumber > 30)
+            {
+                setError("The LOAD_DISK IEC device number must be between 4 and 30.", stepToken);
+                return false;
+            }
+
+            if (currentToken().type != TokenType::Identifier)
+            {
+                setError("Expected a Disk name after the LOAD_DISK device number.", currentToken());
+                return false;
+            }
+
+            QString diskName;
+
+            if (!readValue(diskName) || diskName.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The LOAD_DISK Disk name is missing.", currentToken());
+
+                return false;
+            }
+
+            if (project.disk(diskName) == nullptr)
+            {
+                setError(QString("LOAD_DISK references undefined Disk '%1'.").arg(diskName), stepToken);
+                return false;
+            }
+
+            run.addStep(ProjectRunStep(
+                ProjectRunStepType::LoadDisk,
+                diskName,
+                static_cast<quint8>(deviceNumber)));
+        }
+        else if (stepName == "LOAD_PRG")
+        {
+            if (currentToken().type != TokenType::Identifier)
+            {
+                setError("Expected an Executable name after LOAD_PRG.", currentToken());
+                return false;
+            }
+
+            QString executableName;
+
+            if (!readValue(executableName) || executableName.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The LOAD_PRG Executable name is missing.", currentToken());
+
+                return false;
+            }
+
+            if (project.executable(executableName) == nullptr)
+            {
+                setError(QString("LOAD_PRG references undefined Executable '%1'.").arg(executableName), stepToken);
+                return false;
+            }
+
+            run.addStep(ProjectRunStep(ProjectRunStepType::LoadPRG, executableName));
+        }
+        else if (stepName == "RUN")
+        {
+            run.addStep(ProjectRunStep(ProjectRunStepType::Run));
         }
         else
         {
@@ -1119,4 +1208,3 @@ bool ProjectParser::parseRun(Project &project)
 
     return true;
 }
-
