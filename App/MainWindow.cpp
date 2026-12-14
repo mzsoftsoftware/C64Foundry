@@ -120,6 +120,7 @@ bool MainWindow::initialize()
         m_ptrEmulatorController,
         m_ptrConfigurationManager,
         ui->treeView_ProjectExplorer,
+        ui->tabWidget_ProjectOutput,
         this,
         this);
 

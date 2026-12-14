@@ -4263,6 +4263,7 @@ bool IECFoundryDisk::createImage(
 }
 
 
+
 bool IECFoundryDisk::addHostFile(const QString& filePath, const bool programFile)
 {
     m_lastError.clear();
@@ -4282,7 +4283,22 @@ bool IECFoundryDisk::addHostFile(const QString& filePath, const bool programFile
         return false;
     }
 
-    const QString hostFileName = fileInfo.fileName();
+    QString hostFileName = fileInfo.fileName();
+    bool isProgramFile = programFile;
+
+    const QString suffix = fileInfo.suffix();
+
+    if (suffix.compare(QStringLiteral("prg"), Qt::CaseInsensitive) == 0)
+    {
+        hostFileName.chop(suffix.size() + 1);
+        isProgramFile = true;
+    }
+    else if (suffix.compare(QStringLiteral("seq"), Qt::CaseInsensitive) == 0)
+    {
+        hostFileName.chop(suffix.size() + 1);
+        isProgramFile = false;
+    }
+
     const QByteArray diskFileName = hostFileName.toLatin1();
 
     if (diskFileName.isEmpty() || QString::fromLatin1(diskFileName) != hostFileName)
@@ -4313,7 +4329,7 @@ bool IECFoundryDisk::addHostFile(const QString& filePath, const bool programFile
         return false;
     }
 
-    if (programFile)
+    if (isProgramFile)
     {
         if (data.size() < 2)
         {

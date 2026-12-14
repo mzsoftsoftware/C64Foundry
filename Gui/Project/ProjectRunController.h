@@ -18,6 +18,8 @@ class EmulatorController;
 class EmulatorResponse;
 class Project;
 class ProjectExplorer;
+class QPlainTextEdit;
+class QTabWidget;
 class QTimer;
 class QWidget;
 
@@ -27,7 +29,7 @@ class ProjectRunController : public QObject
     Q_OBJECT
 
 public:
-    explicit ProjectRunController(Project *project, EmulatorController *emulatorController, ConfigurationManager *configurationManager, ProjectExplorer *projectExplorer, QWidget *dialogParent, QObject *parent = nullptr);
+    explicit ProjectRunController(Project *project, EmulatorController *emulatorController, ConfigurationManager *configurationManager, ProjectExplorer *projectExplorer, QTabWidget *outputTabWidget, QWidget *dialogParent, QObject *parent = nullptr);
 
 public slots:
     void run(const QString &runName = QString());
@@ -58,6 +60,7 @@ private:
 
     bool findDriveConfiguration(quint8 deviceNumber, quint64 &deviceId) const;
 
+    void appendLog(const QString &message);
     void advanceRun();
     void submitEmulatorRequest(EmulatorRequest *request, PendingOperation operation);
     void requestPowerOn();
@@ -72,6 +75,8 @@ private:
     EmulatorController *m_ptrEmulatorController = nullptr;
     ConfigurationManager *m_ptrConfigurationManager = nullptr;
     ProjectExplorer *m_ptrProjectExplorer = nullptr;
+    QTabWidget *m_ptrOutputTabWidget = nullptr;
+    QPlainTextEdit *m_ptrRunOutput = nullptr;
     QWidget *m_ptrDialogParent = nullptr;
     QTimer *m_ptrRunKeyTimer = nullptr;
 

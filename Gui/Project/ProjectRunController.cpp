@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QSharedPointer>
+#include <QPlainTextEdit>
 
 #include "Configuration/C64Configuration.h"
 #include "Configuration/ConfigurationManager.h"
@@ -27,11 +28,13 @@
 #include "Storage/PRG/C64PRGFile.h"
 
 
+
 ProjectRunController::ProjectRunController(
     Project *project,
     EmulatorController *emulatorController,
     ConfigurationManager *configurationManager,
     ProjectExplorer *projectExplorer,
+    QTabWidget *outputTabWidget,
     QWidget *dialogParent,
     QObject *parent)
     : QObject(parent)
@@ -39,6 +42,7 @@ ProjectRunController::ProjectRunController(
     , m_ptrEmulatorController(emulatorController)
     , m_ptrConfigurationManager(configurationManager)
     , m_ptrProjectExplorer(projectExplorer)
+    , m_ptrOutputTabWidget(outputTabWidget)
     , m_ptrDialogParent(dialogParent)
 {
     m_ptrRunKeyTimer = new QTimer(this);
@@ -46,6 +50,15 @@ ProjectRunController::ProjectRunController(
 
     connect(m_ptrRunKeyTimer, &QTimer::timeout,
             this, &ProjectRunController::onRunKeyPressTimeout);
+
+    if (m_ptrOutputTabWidget != nullptr)
+    {
+        m_ptrRunOutput = new QPlainTextEdit(m_ptrOutputTabWidget);
+        m_ptrRunOutput->setReadOnly(true);
+        m_ptrRunOutput->setLineWrapMode(QPlainTextEdit::NoWrap);
+
+        m_ptrOutputTabWidget->addTab(m_ptrRunOutput, tr("Run"));
+    }
 
     if (m_ptrEmulatorController != nullptr)
     {
@@ -65,6 +78,7 @@ ProjectRunController::ProjectRunController(
                 this, &ProjectRunController::run);
     }
 }
+
 
 void ProjectRunController::run(const QString &requestedRunName)
 {
@@ -215,12 +229,22 @@ void ProjectRunController::run(const QString &requestedRunName)
     m_bResumeAfterLoad = false;
     m_bRunActive = true;
 
+    if (m_ptrRunOutput != nullptr)
+    {
+        m_ptrRunOutput->clear();
+        m_ptrOutputTabWidget->setCurrentWidget(m_ptrRunOutput);
+    }
+
+    appendLog(tr("Run started: %1").arg(m_runName));
+    appendLog(QString());
+
     if (m_emulatorState == Emulator::State::PoweredOff)
     {
         requestPowerOn();
     }
     else if (m_emulatorState == Emulator::State::Paused)
     {
+        appendLog(tr("Resuming emulator."));
         requestPause(false, PendingOperation::ResumeAtStart);
     }
     else
@@ -278,7 +302,6 @@ bool ProjectRunController::findDriveConfiguration(const quint8 deviceNumber, qui
 }
 
 
-
 void ProjectRunController::advanceRun()
 {
     if (!m_bRunActive || m_ptrEmulatorController == nullptr)
@@ -297,6 +320,40 @@ void ProjectRunController::advanceRun()
     }
 
     const ProjectRunStep &step = m_steps.at(m_currentStepIndex);
+
+    QString stepDescription;
+
+    switch (step.type())
+    {
+    case ProjectRunStepType::ResetHard:
+        stepDescription = tr("RESET HARD");
+        break;
+
+    case ProjectRunStepType::ResetSoft:
+        stepDescription = tr("RESET SOFT");
+        break;
+
+    case ProjectRunStepType::LoadDisk:
+        stepDescription = tr("LOAD_DISK %1 %2").arg(step.deviceNumber()).arg(step.value());
+        break;
+
+    case ProjectRunStepType::LoadPRG:
+        stepDescription = tr("LOAD_PRG %1").arg(step.value());
+        break;
+
+    case ProjectRunStepType::Run:
+        stepDescription = tr("RUN");
+        break;
+
+    default:
+        stepDescription = tr("Unknown operation");
+        break;
+    }
+
+    appendLog(tr("Step %1/%2: %3")
+                  .arg(m_currentStepIndex + 1)
+                  .arg(m_steps.size())
+                  .arg(stepDescription));
 
     switch (step.type())
     {
@@ -415,8 +472,11 @@ void ProjectRunController::submitEmulatorRequest(EmulatorRequest *request, Pendi
 }
 
 
+
 void ProjectRunController::requestPowerOn()
 {
+    appendLog(tr("Power ON (implicit)."));
+
     submitEmulatorRequest(
         new EmulatorRequestPowerOn(),
         PendingOperation::PowerOn);
@@ -617,8 +677,13 @@ void ProjectRunController::onIECRequestDone(QSharedPointer<IECResponse> response
 }
 
 
+
 void ProjectRunController::finishRun()
 {
+    appendLog(QString());
+    appendLog(tr("Run completed successfully."));
+    appendLog(QString());
+
     if (m_ptrRunKeyTimer != nullptr)
         m_ptrRunKeyTimer->stop();
 
@@ -638,8 +703,13 @@ void ProjectRunController::finishRun()
     m_bResumeAfterLoad = false;
 }
 
+
 void ProjectRunController::failRun(const QString &message)
 {
+    appendLog(QString());
+    appendLog(tr("Run failed: %1").arg(message));
+    appendLog(QString());
+
     if (m_ptrRunKeyTimer != nullptr)
         m_ptrRunKeyTimer->stop();
 
@@ -680,3 +750,13 @@ void ProjectRunController::onRunKeyPressTimeout()
 
     requestRunKeyRelease();
 }
+
+
+void ProjectRunController::appendLog(const QString &message)
+{
+    if (m_ptrRunOutput == nullptr)
+        return;
+
+    m_ptrRunOutput->appendPlainText(message);
+}
+
