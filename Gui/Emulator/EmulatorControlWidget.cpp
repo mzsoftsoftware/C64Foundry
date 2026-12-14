@@ -215,6 +215,7 @@ void EmulatorControlWidget::onStatisticsChanged(const quint64 cycles, quint64 cu
 }
 
 
+
 void EmulatorControlWidget::on_toolButton_LoadPRG_clicked()
 {
     if (!m_ptrController || m_loadProgramRequestId != 0)
@@ -254,7 +255,12 @@ void EmulatorControlWidget::on_toolButton_LoadPRG_clicked()
     else
     {
         m_loadOperation = LoadOperation::LoadProgram;
-        m_loadProgramRequestId = m_ptrController->request(new EmulatorRequestLoadProgram(prgFile.loadAddress(), prgFile.data()));
+        m_loadProgramRequestId = m_ptrController->request(
+            new EmulatorRequestLoadProgram(
+                prgFile.loadAddress(),
+                prgFile.data(),
+                prgFile.isBasicProgram(),
+                prgFile.basicEndAddress()));
     }
 
     if (m_loadProgramRequestId == 0)
@@ -265,6 +271,7 @@ void EmulatorControlWidget::on_toolButton_LoadPRG_clicked()
         QMessageBox::warning(this, tr("Load PRG file"), tr("The PRG load request could not be submitted."));
     }
 }
+
 
 void EmulatorControlWidget::onProgramLoaded(QSharedPointer<EmulatorResponse> response)
 {
@@ -290,7 +297,12 @@ void EmulatorControlWidget::onProgramLoaded(QSharedPointer<EmulatorResponse> res
         }
 
         m_loadOperation = LoadOperation::LoadProgram;
-        m_loadProgramRequestId = m_ptrController->request(new EmulatorRequestLoadProgram(m_pendingPRGFile.loadAddress(), m_pendingPRGFile.data()));
+        m_loadProgramRequestId = m_ptrController->request(
+            new EmulatorRequestLoadProgram(
+                m_pendingPRGFile.loadAddress(),
+                m_pendingPRGFile.data(),
+                m_pendingPRGFile.isBasicProgram(),
+                m_pendingPRGFile.basicEndAddress()));
 
         if (m_loadProgramRequestId == 0)
         {

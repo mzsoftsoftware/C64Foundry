@@ -278,6 +278,7 @@ bool ProjectRunController::findDriveConfiguration(const quint8 deviceNumber, qui
 }
 
 
+
 void ProjectRunController::advanceRun()
 {
     if (!m_bRunActive || m_ptrEmulatorController == nullptr)
@@ -367,7 +368,9 @@ void ProjectRunController::advanceRun()
             submitEmulatorRequest(
                 new EmulatorRequestLoadProgram(
                     m_currentProgram.loadAddress(),
-                    m_currentProgram.data()),
+                    m_currentProgram.data(),
+                    m_currentProgram.isBasicProgram(),
+                    m_currentProgram.basicEndAddress()),
                 PendingOperation::LoadProgram);
         }
         else
@@ -476,6 +479,7 @@ void ProjectRunController::onEmulatorStateChanged(Emulator::State state)
 }
 
 
+
 void ProjectRunController::onEmulatorRequestDone(QSharedPointer<EmulatorResponse> response)
 {
     if (response.isNull() ||
@@ -532,7 +536,9 @@ void ProjectRunController::onEmulatorRequestDone(QSharedPointer<EmulatorResponse
         submitEmulatorRequest(
             new EmulatorRequestLoadProgram(
                 m_currentProgram.loadAddress(),
-                m_currentProgram.data()),
+                m_currentProgram.data(),
+                m_currentProgram.isBasicProgram(),
+                m_currentProgram.basicEndAddress()),
             PendingOperation::LoadProgram);
         return;
 

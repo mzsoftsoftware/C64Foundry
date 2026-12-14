@@ -68,12 +68,13 @@ bool C64PRGFile::load(const QString& fileName)
 }
 
 
+
 bool C64PRGFile::analyzeBasicProgram()
 {
     m_bBasicProgram = false;
     m_basicEndAddress = 0;
 
-    if (m_data.size() < 4)
+    if (m_loadAddress != 0x0801 || m_data.size() < 2)
         return false;
 
     const quint32 programStart = m_loadAddress;
@@ -88,14 +89,12 @@ bool C64PRGFile::analyzeBasicProgram()
         if (offset + 2 > m_data.size())
             return false;
 
-        const quint16 nextAddress = static_cast<quint8>(m_data.at(offset)) | (static_cast<quint16>(static_cast<quint8>(m_data.at(offset + 1))) << 8);
+        const quint16 nextAddress =
+            static_cast<quint8>(m_data.at(offset)) |
+            (static_cast<quint16>(static_cast<quint8>(m_data.at(offset + 1))) << 8);
 
         if (nextAddress == 0)
         {
-            if (currentAddress == programStart)
-                return false;
-
-            // Address immediately after the BASIC end marker.
             const quint32 endAddress = currentAddress + 2;
 
             if (endAddress > 0xFFFF)
@@ -114,8 +113,6 @@ bool C64PRGFile::analyzeBasicProgram()
 
         const qsizetype nextOffset = static_cast<qsizetype>(nextAddress - programStart);
 
-        // A BASIC line consists of a link, a line number,
-        // tokenized content and a terminating zero byte.
         if (nextOffset < offset + 5)
             return false;
 

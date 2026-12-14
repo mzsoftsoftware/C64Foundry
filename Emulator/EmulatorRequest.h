@@ -69,22 +69,29 @@ private:
 };
 
 
+
 class EmulatorRequestLoadProgram : public EmulatorRequest
 {
 public:
-    EmulatorRequestLoadProgram(quint16 address, const QByteArray& data)
+    EmulatorRequestLoadProgram(quint16 address, const QByteArray& data, bool basicProgram = false, quint16 basicEndAddress = 0)
         : EmulatorRequest(Type::LoadProgram)
         , m_address(address)
         , m_data(data)
+        , m_bBasicProgram(basicProgram)
+        , m_basicEndAddress(basicEndAddress)
     {
     }
 
     quint16 address() const { return m_address; }
     const QByteArray& data() const { return m_data; }
+    bool isBasicProgram() const { return m_bBasicProgram; }
+    quint16 basicEndAddress() const { return m_basicEndAddress; }
 
 private:
     quint16 m_address;
     QByteArray m_data;
+    bool m_bBasicProgram = false;
+    quint16 m_basicEndAddress = 0;
 };
 
 

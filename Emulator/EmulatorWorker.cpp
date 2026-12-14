@@ -355,6 +355,7 @@ void EmulatorWorker::processNextRequest(bool& bRestartTiming)
 }
 
 
+
 EmulatorResponse::Result EmulatorWorker::processRequest(const EmulatorRequest* ptrRequest, bool& bRestartTiming)
 {
     switch (ptrRequest->type())
@@ -391,6 +392,9 @@ EmulatorResponse::Result EmulatorWorker::processRequest(const EmulatorRequest* p
             qWarning() << "EmulatorWorker: program could not be loaded";
             return EmulatorResponse::Result::Failed;
         }
+
+        if (ptrProgramRequest->isBasicProgram())
+            m_ptrMachine->setBasicProgramEnd(ptrProgramRequest->basicEndAddress());
 
         qDebug() << "EmulatorWorker: program loaded";
 
@@ -501,6 +505,7 @@ EmulatorResponse::Result EmulatorWorker::processRequest(const EmulatorRequest* p
 
         return EmulatorResponse::Result::Success;
     }
+
     case EmulatorRequest::Type::HardReset:
     {
         if (m_state == Emulator::State::PoweredOff)

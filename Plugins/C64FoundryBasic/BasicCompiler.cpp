@@ -239,6 +239,7 @@ bool BasicCompiler::tokenizeLine(const BasicSourceLine &sourceLine, QByteArray &
 
 
 
+
 LanguageBuildResult BasicCompiler::compile(const Project &project, const QString &executableName) const
 {
     LanguageBuildResult result;
@@ -290,7 +291,7 @@ LanguageBuildResult BasicCompiler::compile(const Project &project, const QString
 
         programSize += lineLength;
 
-        if (loadAddress + programSize > 0x10000)
+        if (loadAddress + programSize > 0xFFFF)
         {
             const BasicSourceLine &sourceLine = tokenizedSourceLines.at(lineIndex);
             appendDiagnostic(result, QStringLiteral("The compiled BASIC program exceeds the available C64 memory address range."), sourceLine.filePath, sourceLine.physicalLine, 1);

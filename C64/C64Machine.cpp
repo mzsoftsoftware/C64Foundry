@@ -116,14 +116,26 @@ bool C64Machine::loadProgram(const quint16 address, const QByteArray& data)
     }
     return true;
 }
+
 void C64Machine::setBasicProgramEnd(const quint16 endAddress)
 {
+    // TXTTAB: Start of BASIC program.
     m_ptrMemory->writeRAM(0x002B, 0x01);
     m_ptrMemory->writeRAM(0x002C, 0x08);
 
+    // VARTAB: Start of BASIC variables.
     m_ptrMemory->writeRAM(0x002D, static_cast<quint8>(endAddress & 0xFF));
     m_ptrMemory->writeRAM(0x002E, static_cast<quint8>(endAddress >> 8));
 
+    // ARYTAB: Start of BASIC arrays.
+    m_ptrMemory->writeRAM(0x002F, static_cast<quint8>(endAddress & 0xFF));
+    m_ptrMemory->writeRAM(0x0030, static_cast<quint8>(endAddress >> 8));
+
+    // STREND: End of BASIC arrays.
+    m_ptrMemory->writeRAM(0x0031, static_cast<quint8>(endAddress & 0xFF));
+    m_ptrMemory->writeRAM(0x0032, static_cast<quint8>(endAddress >> 8));
+
+    // KERNAL end address for LOAD, VERIFY and SAVE.
     m_ptrMemory->writeRAM(0x00AE, static_cast<quint8>(endAddress & 0xFF));
     m_ptrMemory->writeRAM(0x00AF, static_cast<quint8>(endAddress >> 8));
 }

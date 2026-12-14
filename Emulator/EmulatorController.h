@@ -42,7 +42,7 @@ public slots:
 
     // Emulator operations
     void loadROMSet(const C64ROMSet& romSet);
-    void loadProgram(quint16 address, const QByteArray& data);
+    void loadProgram(quint16 address, const QByteArray& data, bool basicProgram = false, quint16 basicEndAddress = 0);
     void input(const InputEvent& event);
 
     void powerOn();

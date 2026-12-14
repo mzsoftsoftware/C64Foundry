@@ -128,9 +128,9 @@ void EmulatorController::loadROMSet(const C64ROMSet& romSet)
 }
 
 
-void EmulatorController::loadProgram(quint16 address, const QByteArray& data)
+void EmulatorController::loadProgram(quint16 address, const QByteArray& data, bool basicProgram, quint16 basicEndAddress)
 {
-    request(new EmulatorRequestLoadProgram(address, data));
+    request(new EmulatorRequestLoadProgram(address, data, basicProgram, basicEndAddress));
 }
 
 
