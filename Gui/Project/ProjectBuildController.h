@@ -25,12 +25,15 @@ public:
 
 public slots:
     void buildExecutable(const QString &executableName = QString());
+    void buildDisk(const QString &diskName);
+    void buildAll();
 
 private slots:
     void onBuildTriggered();
 
 private:
     void appendError(const QString &message);
+    bool buildExecutableInternal(const QString &executableName);
     bool buildDiskImage(const QString &diskName);
 
 private:
