@@ -9,6 +9,7 @@ bool BasicLanguageDefinition::supportsDialect(const QString &dialectId)
 }
 
 
+
 const QStringList &BasicLanguageDefinition::keywords(const QString &dialectId)
 {
     static const QStringList basicV2Keywords = {
@@ -33,7 +34,13 @@ const QStringList &BasicLanguageDefinition::keywords(const QString &dialectId)
         QStringLiteral("THEN"), QStringLiteral("THENGOTO"), QStringLiteral("LOAD"),
         QStringLiteral("SAVE"), QStringLiteral("REM"), QStringLiteral("LET"),
         QStringLiteral("RND"), QStringLiteral("CMD"), QStringLiteral("CMD0"),
-        QStringLiteral("CMD1"), QStringLiteral("PRINT")
+        QStringLiteral("CMD1"), QStringLiteral("PRINT"),
+        QStringLiteral("GO0"), QStringLiteral("GO1"), QStringLiteral("GO2"),
+        QStringLiteral("GO3"), QStringLiteral("GO4"), QStringLiteral("GO5"),
+        QStringLiteral("GO6"), QStringLiteral("GO7"), QStringLiteral("GO8"),
+        QStringLiteral("GO9"), QStringLiteral("GO10"), QStringLiteral("GO11"),
+        QStringLiteral("GO12"), QStringLiteral("GO13"), QStringLiteral("GO14"),
+        QStringLiteral("GO15")
     };
 
     static const QStringList emptyList;
@@ -121,6 +128,7 @@ BasicLanguageElementType BasicLanguageDefinition::elementType(const QString &wor
 }
 
 
+
 const QStringList &BasicLanguageDefinition::statementCommands(const QString &dialectId)
 {
     static const QStringList basicV2StatementCommands = {
@@ -142,7 +150,13 @@ const QStringList &BasicLanguageDefinition::statementCommands(const QString &dia
         QStringLiteral("GOSUB"), QStringLiteral("RETURN"), QStringLiteral("IF"),
         QStringLiteral("LOAD"), QStringLiteral("SAVE"), QStringLiteral("REM"),
         QStringLiteral("LET"), QStringLiteral("RND"), QStringLiteral("CMD"),
-        QStringLiteral("CMD0"), QStringLiteral("CMD1"), QStringLiteral("PRINT")
+        QStringLiteral("CMD0"), QStringLiteral("CMD1"), QStringLiteral("PRINT"),
+        QStringLiteral("GO0"), QStringLiteral("GO1"), QStringLiteral("GO2"),
+        QStringLiteral("GO3"), QStringLiteral("GO4"), QStringLiteral("GO5"),
+        QStringLiteral("GO6"), QStringLiteral("GO7"), QStringLiteral("GO8"),
+        QStringLiteral("GO9"), QStringLiteral("GO10"), QStringLiteral("GO11"),
+        QStringLiteral("GO12"), QStringLiteral("GO13"), QStringLiteral("GO14"),
+        QStringLiteral("GO15")
     };
 
     static const QStringList emptyList;
