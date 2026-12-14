@@ -180,6 +180,9 @@ void C64Machine::softReset()
     m_ptrIODeviceManager->reset();
 
     m_restorePressed = false;
+
+    while (m_ptrCpu->resetInProgress())
+        clock();
 }
 void C64Machine::hardReset()
 {
@@ -197,8 +200,10 @@ void C64Machine::hardReset()
     m_ptrIODeviceManager->initialize();
 
     m_restorePressed = false;
-}
 
+    while (m_ptrCpu->resetInProgress())
+        clock();
+}
 
 void C64Machine::clock()
 {

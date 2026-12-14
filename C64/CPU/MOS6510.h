@@ -32,6 +32,7 @@ public:
     bool error() const                                  { return m_state == CpuState::Error; }
     quint64 cycles() const                              { return m_cycles; }
     quint8 portPins() const;
+    bool resetInProgress() const                        { return m_state == CpuState::Reset; }
 
     // Setter
     void setBus(C64Bus* ptrBus);
