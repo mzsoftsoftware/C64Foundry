@@ -30,15 +30,15 @@ void ProjectExplorer::contextMenuEvent(QContextMenuEvent *event)
     {
         QMenu menu(this);
 
-        QAction *buildAction = menu.addAction(tr("Build"));
+        QAction *buildAllAction = menu.addAction(tr("Build All"));
         QAction *runAction = menu.addAction(tr("Run"));
         menu.addSeparator();
         QAction *editProjectFileAction = menu.addAction(tr("Edit .prj"));
 
         QAction *selectedAction = menu.exec(event->globalPos());
 
-        if (selectedAction == buildAction)
-            emit buildRequested(QString());
+        if (selectedAction == buildAllAction)
+            emit buildAllRequested();
         else if (selectedAction == runAction)
             emit runRequested(QString());
         else if (selectedAction == editProjectFileAction)
@@ -60,6 +60,23 @@ void ProjectExplorer::contextMenuEvent(QContextMenuEvent *event)
 
         if (selectedAction == buildAction)
             emit buildRequested(nodeName);
+
+        return;
+    }
+
+    if (nodeKind == QStringLiteral("Disk"))
+    {
+        if (nodeName.isEmpty())
+            return;
+
+        QMenu menu(this);
+
+        QAction *buildAction = menu.addAction(tr("Build"));
+
+        QAction *selectedAction = menu.exec(event->globalPos());
+
+        if (selectedAction == buildAction)
+            emit diskBuildRequested(nodeName);
 
         return;
     }

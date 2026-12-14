@@ -18,6 +18,7 @@
 #include "Project/ProjectDisk.h"
 
 
+
 ProjectBuildController::ProjectBuildController(
     Project *project,
     LanguagePluginManager *languagePluginManager,
@@ -67,7 +68,11 @@ ProjectBuildController::ProjectBuildController(
         connect(m_ptrRebuildAction, &QAction::triggered, this, &ProjectBuildController::onBuildTriggered);
 
     if (projectExplorer != nullptr)
+    {
         connect(projectExplorer, &ProjectExplorer::buildRequested, this, &ProjectBuildController::buildExecutable);
+        connect(projectExplorer, &ProjectExplorer::diskBuildRequested, this, &ProjectBuildController::buildDisk);
+        connect(projectExplorer, &ProjectExplorer::buildAllRequested, this, &ProjectBuildController::buildAll);
+    }
 
     if (m_ptrCancelBuildAction != nullptr)
         m_ptrCancelBuildAction->setEnabled(false);

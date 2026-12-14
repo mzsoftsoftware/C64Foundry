@@ -14,6 +14,8 @@ public:
 signals:
     void editProjectFileRequested();
     void buildRequested(const QString &executableName);
+    void diskBuildRequested(const QString &diskName);
+    void buildAllRequested();
     void runRequested(const QString &runName);
     void addExistingFileRequested(const QString &sourceName);
     void renameSourceRequested(const QString &sourceName);
