@@ -37,8 +37,11 @@ void EmulatorControlWidget::setController(EmulatorController* ptrController)
     connect(m_ptrController, &EmulatorController::requestDone, this, &EmulatorControlWidget::onProgramLoaded);
 }
 
+
 void EmulatorControlWidget::setState(Emulator::State state)
 {
+    m_emulatorState = state;
+
     const bool bPoweredOn = state != Emulator::State::PoweredOff;
     const bool bPaused = state == Emulator::State::Paused;
 
@@ -211,9 +214,13 @@ void EmulatorControlWidget::onStatisticsChanged(const quint64 cycles, quint64 cu
     ui->label_CycleRate->setText(QString::number(dblCycleRate, 'f', 2));
 }
 
+
 void EmulatorControlWidget::on_toolButton_LoadPRG_clicked()
 {
-    if (!m_ptrController)
+    if (!m_ptrController || m_loadProgramRequestId != 0)
+        return;
+
+    if (m_emulatorState != Emulator::State::Running && m_emulatorState != Emulator::State::Paused)
         return;
 
     QSettings settings;
@@ -235,15 +242,33 @@ void EmulatorControlWidget::on_toolButton_LoadPRG_clicked()
         return;
     }
 
-    m_loadProgramRequestId = m_ptrController->request(
-        new EmulatorRequestLoadProgram(prgFile.loadAddress(), prgFile.data()));
-}
-void EmulatorControlWidget::onProgramLoaded(QSharedPointer<EmulatorResponse> response)
-{
-    if (response.isNull())
-        return;
+    m_pendingPRGFile = prgFile;
+    m_bResumeAfterLoad = m_emulatorState == Emulator::State::Running;
+    m_bLoadFailed = false;
+
+    if (m_bResumeAfterLoad)
+    {
+        m_loadOperation = LoadOperation::PauseBeforeLoad;
+        m_loadProgramRequestId = m_ptrController->request(new EmulatorRequestPause(true));
+    }
+    else
+    {
+        m_loadOperation = LoadOperation::LoadProgram;
+        m_loadProgramRequestId = m_ptrController->request(new EmulatorRequestLoadProgram(prgFile.loadAddress(), prgFile.data()));
+    }
 
     if (m_loadProgramRequestId == 0)
+    {
+        m_loadOperation = LoadOperation::None;
+        m_bResumeAfterLoad = false;
+
+        QMessageBox::warning(this, tr("Load PRG file"), tr("The PRG load request could not be submitted."));
+    }
+}
+
+void EmulatorControlWidget::onProgramLoaded(QSharedPointer<EmulatorResponse> response)
+{
+    if (response.isNull() || m_loadProgramRequestId == 0)
         return;
 
     if (response->id() != m_loadProgramRequestId)
@@ -251,11 +276,76 @@ void EmulatorControlWidget::onProgramLoaded(QSharedPointer<EmulatorResponse> res
 
     m_loadProgramRequestId = 0;
 
-    if (response->type() != EmulatorRequest::Type::LoadProgram)
-        return;
+    const LoadOperation completedOperation = m_loadOperation;
 
-    if (!response->success())
+    if (completedOperation == LoadOperation::PauseBeforeLoad)
     {
-        QMessageBox::warning(this, tr("Load PRG file"), tr("The PRG file could not be loaded into C64 memory."));
+        if (!response->success())
+        {
+            m_loadOperation = LoadOperation::None;
+            m_bResumeAfterLoad = false;
+
+            QMessageBox::warning(this, tr("Load PRG file"), tr("The emulator could not be paused before loading the PRG file."));
+            return;
+        }
+
+        m_loadOperation = LoadOperation::LoadProgram;
+        m_loadProgramRequestId = m_ptrController->request(new EmulatorRequestLoadProgram(m_pendingPRGFile.loadAddress(), m_pendingPRGFile.data()));
+
+        if (m_loadProgramRequestId == 0)
+        {
+            m_bLoadFailed = true;
+            m_loadOperation = LoadOperation::ResumeAfterLoad;
+            m_loadProgramRequestId = m_ptrController->request(new EmulatorRequestPause(false));
+
+            if (m_loadProgramRequestId == 0)
+            {
+                m_loadOperation = LoadOperation::None;
+                m_bResumeAfterLoad = false;
+
+                QMessageBox::warning(this, tr("Load PRG file"), tr("The PRG load request could not be submitted."));
+            }
+        }
+
+        return;
+    }
+
+    if (completedOperation == LoadOperation::LoadProgram)
+    {
+        m_bLoadFailed = !response->success();
+
+        if (m_bResumeAfterLoad)
+        {
+            m_loadOperation = LoadOperation::ResumeAfterLoad;
+            m_loadProgramRequestId = m_ptrController->request(new EmulatorRequestPause(false));
+
+            if (m_loadProgramRequestId == 0)
+            {
+                m_loadOperation = LoadOperation::None;
+                m_bResumeAfterLoad = false;
+
+                QMessageBox::warning(this, tr("Load PRG file"), tr("The emulator could not be resumed after loading the PRG file."));
+            }
+
+            return;
+        }
+
+        m_loadOperation = LoadOperation::None;
+
+        if (m_bLoadFailed)
+            QMessageBox::warning(this, tr("Load PRG file"), tr("The PRG file could not be loaded into C64 memory."));
+
+        return;
+    }
+
+    if (completedOperation == LoadOperation::ResumeAfterLoad)
+    {
+        const bool bResumeFailed = !response->success();
+
+        m_loadOperation = LoadOperation::None;
+        m_bResumeAfterLoad = false;
+
+        if (m_bLoadFailed || bResumeFailed)
+            QMessageBox::warning(this, tr("Load PRG file"), tr("The PRG file could not be loaded into C64 memory or the emulator could not be resumed."));
     }
 }

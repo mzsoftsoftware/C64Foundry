@@ -22,15 +22,23 @@ void BasicCompiler::appendDiagnostic(LanguageBuildResult &result, const QString 
 }
 
 
+
 bool BasicCompiler::appendCharacter(QByteArray &output, QChar character, LanguageBuildResult &result, const BasicSourceLine &sourceLine, int column)
 {
-    if (character.unicode() > 0xFF)
+    ushort characterValue = character.unicode();
+
+    if (characterValue > 0xFF)
     {
         appendDiagnostic(result, QStringLiteral("The character '%1' cannot be represented in a C64 BASIC source line.").arg(character), sourceLine.filePath, sourceLine.physicalLine, column);
         return false;
     }
 
-    output.append(static_cast<char>(character.unicode()));
+    if (characterValue >= 'a' && characterValue <= 'z')
+        characterValue ^= 0x20;
+    else if (characterValue >= 'A' && characterValue <= 'Z')
+        characterValue |= 0x80;
+
+    output.append(static_cast<char>(characterValue));
 
     return true;
 }
@@ -230,6 +238,7 @@ bool BasicCompiler::tokenizeLine(const BasicSourceLine &sourceLine, QByteArray &
 }
 
 
+
 LanguageBuildResult BasicCompiler::compile(const Project &project, const QString &executableName) const
 {
     LanguageBuildResult result;
@@ -252,6 +261,7 @@ LanguageBuildResult BasicCompiler::compile(const Project &project, const QString
 
     QList<QByteArray> tokenizedLines;
     QList<int> lineNumbers;
+    QList<BasicSourceLine> tokenizedSourceLines;
 
     for (int lineIndex = 0; lineIndex < preProcessorResult.lines.size(); ++lineIndex)
     {
@@ -268,37 +278,37 @@ LanguageBuildResult BasicCompiler::compile(const Project &project, const QString
 
         tokenizedLines.append(tokens);
         lineNumbers.append(lineNumber);
+        tokenizedSourceLines.append(sourceLine);
     }
 
     const int loadAddress = 0x0801;
-    int currentAddress = loadAddress;
+    int programSize = 2;
 
     for (int lineIndex = 0; lineIndex < tokenizedLines.size(); ++lineIndex)
     {
         const int lineLength = 2 + 2 + tokenizedLines.at(lineIndex).size() + 1;
 
-        if (currentAddress + lineLength > 0x10000)
+        programSize += lineLength;
+
+        if (loadAddress + programSize > 0x10000)
         {
-            const BasicSourceLine &sourceLine = preProcessorResult.lines.at(lineIndex);
+            const BasicSourceLine &sourceLine = tokenizedSourceLines.at(lineIndex);
             appendDiagnostic(result, QStringLiteral("The compiled BASIC program exceeds the available C64 memory address range."), sourceLine.filePath, sourceLine.physicalLine, 1);
             return result;
         }
-
-        currentAddress += lineLength;
     }
 
     QByteArray prg;
     prg.append(static_cast<char>(loadAddress & 0xFF));
     prg.append(static_cast<char>((loadAddress >> 8) & 0xFF));
 
-    currentAddress = loadAddress;
+    int currentAddress = loadAddress;
 
     for (int lineIndex = 0; lineIndex < tokenizedLines.size(); ++lineIndex)
     {
         const QByteArray &tokens = tokenizedLines.at(lineIndex);
-        const int nextAddress = lineIndex + 1 < tokenizedLines.size()
-                                    ? currentAddress + 2 + 2 + tokens.size() + 1
-                                    : 0;
+        const int lineLength = 2 + 2 + tokens.size() + 1;
+        const int nextAddress = currentAddress + lineLength;
 
         prg.append(static_cast<char>(nextAddress & 0xFF));
         prg.append(static_cast<char>((nextAddress >> 8) & 0xFF));
@@ -311,7 +321,7 @@ LanguageBuildResult BasicCompiler::compile(const Project &project, const QString
         prg.append(tokens);
         prg.append(static_cast<char>(0x00));
 
-        currentAddress += 2 + 2 + tokens.size() + 1;
+        currentAddress = nextAddress;
     }
 
     prg.append(static_cast<char>(0x00));
