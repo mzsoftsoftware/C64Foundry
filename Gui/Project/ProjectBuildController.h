@@ -31,6 +31,7 @@ private slots:
 
 private:
     void appendError(const QString &message);
+    bool buildDiskImage(const QString &diskName);
 
 private:
     Project *m_ptrProject = nullptr;

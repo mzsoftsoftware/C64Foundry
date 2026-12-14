@@ -14,7 +14,8 @@
 #include "Project/ProjectExecutable.h"
 #include "Project/ProjectSource.h"
 #include "Gui/Project/ProjectEditorController.h"
-
+#include "C64/IEC/IECFoundryDisk.h"
+#include "Project/ProjectDisk.h"
 
 
 ProjectBuildController::ProjectBuildController(
@@ -310,4 +311,131 @@ void ProjectBuildController::buildExecutable(const QString &requestedExecutableN
         m_ptrBuildOutput->appendPlainText(tr("Build failed."));
         m_ptrOutputTabWidget->setCurrentWidget(m_ptrIssuesOutput);
     }
+}
+
+
+bool ProjectBuildController::buildDiskImage(const QString &diskName)
+{
+    if (m_ptrProject == nullptr)
+    {
+        appendError(tr("No project is available."));
+        return false;
+    }
+
+    const ProjectDisk *projectDisk = m_ptrProject->disk(diskName);
+
+    if (projectDisk == nullptr)
+    {
+        appendError(tr("The selected disk '%1' does not exist in the project.").arg(diskName));
+        return false;
+    }
+
+    const QString projectDirectory = m_ptrProject->projectDirectory();
+
+    if (projectDirectory.isEmpty() || !QDir(projectDirectory).exists())
+    {
+        appendError(tr("The project directory does not exist."));
+        return false;
+    }
+
+    const QString outputPath = m_ptrProject->buildOutputPath(projectDisk->output());
+
+    if (outputPath.isEmpty())
+    {
+        appendError(tr("The output path for disk '%1' is invalid.").arg(diskName));
+        return false;
+    }
+
+    const QString outputDirectory = QFileInfo(outputPath).absolutePath();
+
+    if (!QDir().mkpath(outputDirectory))
+    {
+        appendError(tr("The output directory for disk '%1' could not be created: %2").arg(diskName, outputDirectory));
+        return false;
+    }
+
+    const QByteArray diskNameBytes = diskName.toLatin1();
+
+    if (diskNameBytes.isEmpty() || QString::fromLatin1(diskNameBytes) != diskName)
+    {
+        appendError(tr("The disk name '%1' cannot be represented in the C64 disk format.").arg(diskName));
+        return false;
+    }
+
+    IECFoundryDiskConfiguration configuration;
+    IECFoundryDisk disk(configuration);
+
+    m_ptrBuildOutput->appendPlainText(tr("Building disk: %1").arg(diskName));
+    m_ptrBuildOutput->appendPlainText(tr("Output: %1").arg(outputPath));
+
+    if (!disk.createImage(outputPath, diskNameBytes, QByteArrayLiteral("00")))
+    {
+        appendError(tr("The disk image could not be created: %1").arg(disk.lastError()));
+        return false;
+    }
+
+    for (int i = 0; i < projectDisk->executables().size(); ++i)
+    {
+        const QString executableName = projectDisk->executables().at(i);
+        const ProjectExecutable *projectExecutable = m_ptrProject->executable(executableName);
+
+        if (projectExecutable == nullptr)
+        {
+            appendError(tr("Disk '%1' references the unknown executable '%2'.").arg(diskName, executableName));
+            return false;
+        }
+
+        const QString executablePath = m_ptrProject->buildOutputPath(projectExecutable->output());
+        const QFileInfo executableInfo(executablePath);
+
+        if (!executableInfo.exists() || !executableInfo.isFile())
+        {
+            appendError(tr("The executable '%1' has not been built or its output file is missing: %2").arg(executableName, executablePath));
+            return false;
+        }
+
+        m_ptrBuildOutput->appendPlainText(tr("Adding PRG: %1").arg(executableInfo.fileName()));
+
+        if (!disk.addHostFile(executablePath, true))
+        {
+            appendError(tr("The executable '%1' could not be added to the disk: %2").arg(executableName, disk.lastError()));
+            return false;
+        }
+    }
+
+    for (int i = 0; i < projectDisk->files().size(); ++i)
+    {
+        const QString relativeFilePath = projectDisk->files().at(i);
+        const QString filePath = QDir(projectDirectory).absoluteFilePath(relativeFilePath);
+        const QFileInfo fileInfo(filePath);
+
+        if (!fileInfo.exists() || !fileInfo.isFile())
+        {
+            appendError(tr("The disk file does not exist or is not a regular file: %1").arg(filePath));
+            return false;
+        }
+
+        const bool programFile = fileInfo.suffix().compare(QStringLiteral("prg"), Qt::CaseInsensitive) == 0;
+
+        m_ptrBuildOutput->appendPlainText(
+            tr("Adding %1: %2")
+                .arg(programFile ? QStringLiteral("PRG") : QStringLiteral("SEQ"), fileInfo.fileName()));
+
+        if (!disk.addHostFile(filePath, programFile))
+        {
+            appendError(tr("The file '%1' could not be added to the disk: %2").arg(fileInfo.fileName(), disk.lastError()));
+            return false;
+        }
+    }
+
+    if (!disk.saveImage())
+    {
+        appendError(tr("The disk image could not be saved: %1").arg(disk.lastError()));
+        return false;
+    }
+
+    m_ptrBuildOutput->appendPlainText(tr("Disk image created successfully."));
+    m_ptrBuildOutput->appendPlainText(QString());
+
+    return true;
 }
