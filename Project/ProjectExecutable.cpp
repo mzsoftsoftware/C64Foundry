@@ -1,6 +1,5 @@
 #include "ProjectExecutable.h"
 
-
 ProjectExecutable::ProjectExecutable(const QString &name, const QString &output)
     : m_name(name),
     m_output(output)
@@ -32,9 +31,9 @@ bool ProjectExecutable::removeRem() const
     return m_removeRem;
 }
 
-const QString &ProjectExecutable::replacements() const
+const QStringList &ProjectExecutable::replacementFiles() const
 {
-    return m_replacements;
+    return m_replacementFiles;
 }
 
 void ProjectExecutable::setName(const QString &name)
@@ -62,9 +61,9 @@ void ProjectExecutable::setRemoveRem(bool removeRem)
     m_removeRem = removeRem;
 }
 
-void ProjectExecutable::setReplacements(const QString &replacements)
+void ProjectExecutable::setReplacementFiles(const QStringList &replacementFiles)
 {
-    m_replacements = replacements;
+    m_replacementFiles = replacementFiles;
 }
 
 void ProjectExecutable::addSource(const QString &sourceName)
@@ -75,12 +74,9 @@ void ProjectExecutable::addSource(const QString &sourceName)
 bool ProjectExecutable::removeSource(int index)
 {
     if (index < 0 || index >= m_sources.size())
-    {
         return false;
-    }
 
     m_sources.removeAt(index);
-
     return true;
 }
 

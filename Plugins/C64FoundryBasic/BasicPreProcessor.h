@@ -4,10 +4,9 @@
 #include <QString>
 
 #include "Language/LanguagePlugin.h"
-
+#include "Project/ProjectReplacementFileParser.h"
 
 class Project;
-
 
 struct BasicSourceLine
 {
@@ -18,14 +17,12 @@ struct BasicSourceLine
     int physicalLine = 0;
 };
 
-
 struct BasicPreProcessorResult
 {
     bool success = false;
     QList<BasicSourceLine> lines;
     QList<LanguageDiagnostic> diagnostics;
 };
-
 
 class BasicPreProcessor
 {
@@ -35,4 +32,5 @@ public:
 private:
     static void appendDiagnostic(BasicPreProcessorResult &result, const QString &message, const QString &filePath, int line, int column);
     static bool removeRemStatement(QString &line);
+    static void applyReplacements(QString &line, const QList<ProjectReplacement> &replacements);
 };

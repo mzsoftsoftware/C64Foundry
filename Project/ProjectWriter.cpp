@@ -263,7 +263,7 @@ bool ProjectWriter::writeExecutable(QString &text, const Project &project, const
 
     if (!isValidIdentifier(executable->name()))
     {
-        setError(QString("Invalid executable identifier '%1'.").arg(executable->name()));
+        setError(QString("Invalid executable identifier '%1'.").arg(name));
         return false;
     }
 
@@ -296,6 +296,15 @@ bool ProjectWriter::writeExecutable(QString &text, const Project &project, const
         }
     }
 
+    for (int i = 0; i < executable->replacementFiles().size(); ++i)
+    {
+        if (executable->replacementFiles().at(i).isEmpty())
+        {
+            setError(QString("Executable '%1' contains an empty replacement filename.").arg(name));
+            return false;
+        }
+    }
+
     text.append(QString("executable(%1\n").arg(executable->name()));
 
     if (!appendComments(text, executable->comments()))
@@ -306,8 +315,13 @@ bool ProjectWriter::writeExecutable(QString &text, const Project &project, const
     if (executable->removeRem())
         text.append("    REMOVE_REM\n");
 
-    if (!executable->replacements().isEmpty())
-        text.append(QString("    REPLACEMENTS %1\n").arg(quotedValue(executable->replacements())));
+    if (!executable->replacementFiles().isEmpty())
+    {
+        text.append("    REPLACEMENT_FILES\n");
+
+        for (int i = 0; i < executable->replacementFiles().size(); ++i)
+            text.append(QString("        %1\n").arg(quotedValue(executable->replacementFiles().at(i))));
+    }
 
     text.append("    SOURCES\n");
 
@@ -318,7 +332,6 @@ bool ProjectWriter::writeExecutable(QString &text, const Project &project, const
 
     return true;
 }
-
 
 bool ProjectWriter::writeDisk(QString &text, const Project &project, const QString &name, const QStringList &definedExecutables)
 {

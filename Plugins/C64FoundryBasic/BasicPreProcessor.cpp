@@ -1,10 +1,13 @@
 #include "BasicPreProcessor.h"
 
 #include <QFile>
+#include <QDir>
+#include <QSet>
 
 #include "Project/Project.h"
 #include "Project/ProjectExecutable.h"
 #include "Project/ProjectSource.h"
+#include "Project/ProjectReplacementFileParser.h"
 #include "BasicLanguageDefinition.h"
 
 
@@ -111,7 +114,6 @@ bool BasicPreProcessor::removeRemStatement(QString &line)
     return false;
 }
 
-
 BasicPreProcessorResult BasicPreProcessor::process(const Project &project, const QString &executableName) const
 {
     BasicPreProcessorResult result;
@@ -124,10 +126,38 @@ BasicPreProcessorResult BasicPreProcessor::process(const Project &project, const
         return result;
     }
 
-    if (!projectExecutable->replacements().isEmpty())
+    QList<ProjectReplacement> replacements;
+    QSet<QString> definedPlaceholders;
+
+    for (int fileIndex = 0; fileIndex < projectExecutable->replacementFiles().size(); ++fileIndex)
     {
-        appendDiagnostic(result, QStringLiteral("REPLACEMENTS is not implemented yet."), project.projectFilePath(), 0, 0);
-        return result;
+        const QString replacementFileName = projectExecutable->replacementFiles().at(fileIndex);
+        const QString replacementFilePath = QDir(project.projectDirectory()).absoluteFilePath(replacementFileName);
+
+        QList<ProjectReplacement> fileReplacements;
+        QString errorMessage;
+        int errorLine = 0;
+        int errorColumn = 0;
+
+        if (!ProjectReplacementFileParser::parseFile(replacementFilePath, fileReplacements, errorMessage, errorLine, errorColumn))
+        {
+            appendDiagnostic(result, QString("%1 (line %2, column %3)").arg(errorMessage).arg(errorLine).arg(errorColumn), replacementFilePath, errorLine, errorColumn);
+            return result;
+        }
+
+        for (int replacementIndex = 0; replacementIndex < fileReplacements.size(); ++replacementIndex)
+        {
+            const ProjectReplacement &replacement = fileReplacements.at(replacementIndex);
+
+            if (definedPlaceholders.contains(replacement.placeholder))
+            {
+                appendDiagnostic(result, QString("Duplicate replacement placeholder '%1'.").arg(replacement.placeholder), replacement.filePath, replacement.line, 1);
+                return result;
+            }
+
+            definedPlaceholders.insert(replacement.placeholder);
+            replacements.append(replacement);
+        }
     }
 
     for (int sourceIndex = 0; sourceIndex < projectExecutable->sources().size(); ++sourceIndex)
@@ -189,6 +219,8 @@ BasicPreProcessorResult BasicPreProcessor::process(const Project &project, const
                 if (sourceLine.endsWith(QLatin1Char('\r')))
                     sourceLine.chop(1);
 
+                applyReplacements(sourceLine, replacements);
+
                 if (projectExecutable->removeRem() && removeRemStatement(sourceLine))
                     continue;
 
@@ -207,4 +239,38 @@ BasicPreProcessorResult BasicPreProcessor::process(const Project &project, const
     result.success = result.diagnostics.isEmpty();
 
     return result;
+}
+
+void BasicPreProcessor::applyReplacements(QString &line, const QList<ProjectReplacement> &replacements)
+{
+    QString result;
+    result.reserve(line.length());
+
+    int position = 0;
+
+    while (position < line.length())
+    {
+        bool replacementFound = false;
+
+        for (int replacementIndex = 0; replacementIndex < replacements.size(); ++replacementIndex)
+        {
+            const ProjectReplacement &replacement = replacements.at(replacementIndex);
+
+            if (line.indexOf(replacement.placeholder, position, Qt::CaseSensitive) == position)
+            {
+                result.append(replacement.value);
+                position += replacement.placeholder.length();
+                replacementFound = true;
+                break;
+            }
+        }
+
+        if (!replacementFound)
+        {
+            result.append(line.at(position));
+            ++position;
+        }
+    }
+
+    line = result;
 }

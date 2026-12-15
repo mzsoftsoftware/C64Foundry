@@ -1,7 +1,10 @@
 #include "ProjectParser.h"
 
 #include "Project.h"
+#include "ProjectReplacementFileParser.h"
 
+#include <QDir>
+#include <QSet>
 #include <QFile>
 #include <QFileInfo>
 
@@ -37,17 +40,28 @@ bool ProjectParser::parseFile(const QString &fileName, Project *project)
         return false;
     }
 
-    QString text = QString::fromUtf8(file.readAll());
+    const QString text = QString::fromUtf8(file.readAll());
 
-    if (!parseText(text, project))
+    if (file.error() != QFileDevice::NoError)
+    {
+        m_errorMessage = QString("Could not read project file '%1': %2").arg(absoluteFilePath, file.errorString());
+        return false;
+    }
+
+    Project parsedProject;
+
+    if (!parseText(text, &parsedProject))
         return false;
 
-    project->setProjectFilePath(absoluteFilePath);
+    parsedProject.setProjectFilePath(absoluteFilePath);
+
+    if (!validateReplacementFiles(parsedProject))
+        return false;
+
+    *project = parsedProject;
 
     return true;
 }
-
-
 
 bool ProjectParser::parseText(const QString &text, Project *project)
 {
@@ -597,61 +611,49 @@ bool ProjectParser::parseExecutable(Project &project)
     ++m_position;
 
     if (!expectToken(TokenType::LeftParenthesis, "'('"))
-    {
         return false;
-    }
 
     QStringList comments;
 
     if (!skipComments(comments))
-    {
         return false;
-    }
 
     QString executableName;
 
     if (!readValue(executableName) || executableName.isEmpty())
     {
         if (m_errorMessage.isEmpty())
-        {
             setError("The executable name is missing.", currentToken());
-        }
 
         return false;
     }
 
     if (!skipComments(comments) || !expectIdentifier("OUTPUT"))
-    {
         return false;
-    }
 
     QString output;
 
     if (!readValue(output) || output.isEmpty())
     {
         if (m_errorMessage.isEmpty())
-        {
             setError("The executable OUTPUT filename is missing.", currentToken());
-        }
 
         return false;
     }
 
     bool removeRem = false;
     bool removeRemDefined = false;
-    QString replacements;
-    bool replacementsDefined = false;
+    bool replacementFilesDefined = false;
+    QStringList replacementFiles;
 
     while (true)
     {
         if (!skipComments(comments))
-        {
             return false;
-        }
 
         if (currentToken().type != TokenType::Identifier)
         {
-            setError("Expected REMOVE_REM, REPLACEMENTS or SOURCES in executable declaration.", currentToken());
+            setError("Expected REMOVE_REM, REPLACEMENT_FILES or SOURCES in executable declaration.", currentToken());
             return false;
         }
 
@@ -663,7 +665,7 @@ bool ProjectParser::parseExecutable(Project &project)
 
         if (currentToken().value == "REMOVE_REM")
         {
-            Token optionToken = currentToken();
+            const Token optionToken = currentToken();
             ++m_position;
 
             if (removeRemDefined)
@@ -677,32 +679,61 @@ bool ProjectParser::parseExecutable(Project &project)
             continue;
         }
 
-        if (currentToken().value == "REPLACEMENTS")
+        if (currentToken().value == "REPLACEMENT_FILES")
         {
-            Token optionToken = currentToken();
+            const Token optionToken = currentToken();
             ++m_position;
 
-            if (replacementsDefined)
+            if (replacementFilesDefined)
             {
-                setError("The REPLACEMENTS option may only be specified once.", optionToken);
+                setError("The REPLACEMENT_FILES option may only be specified once.", optionToken);
                 return false;
             }
 
-            if (!readValue(replacements) || replacements.isEmpty())
+            replacementFilesDefined = true;
+
+            while (true)
             {
-                if (m_errorMessage.isEmpty())
+                if (!skipComments(comments))
+                    return false;
+
+                if (currentToken().type == TokenType::Identifier
+                    && (currentToken().value == "SOURCES"
+                        || currentToken().value == "REMOVE_REM"
+                        || currentToken().value == "REPLACEMENT_FILES"))
                 {
-                    setError("The REPLACEMENTS filename is missing.", currentToken());
+                    break;
                 }
 
+                if (currentToken().type == TokenType::RightParenthesis || currentToken().type == TokenType::End)
+                {
+                    setError("The REPLACEMENT_FILES list must be followed by SOURCES.", currentToken());
+                    return false;
+                }
+
+                QString replacementFile;
+
+                if (!readValue(replacementFile) || replacementFile.isEmpty())
+                {
+                    if (m_errorMessage.isEmpty())
+                        setError("Invalid filename in REPLACEMENT_FILES list.", currentToken());
+
+                    return false;
+                }
+
+                replacementFiles.append(replacementFile);
+            }
+
+            if (replacementFiles.isEmpty())
+            {
+                setError("The REPLACEMENT_FILES list must contain at least one file.", optionToken);
                 return false;
             }
 
-            replacementsDefined = true;
             continue;
         }
 
-        setError("Expected REMOVE_REM, REPLACEMENTS or SOURCES in executable declaration.", currentToken());
+        setError("Expected REMOVE_REM, REPLACEMENT_FILES or SOURCES in executable declaration.", currentToken());
         return false;
     }
 
@@ -711,14 +742,10 @@ bool ProjectParser::parseExecutable(Project &project)
     while (true)
     {
         if (!skipComments(comments))
-        {
             return false;
-        }
 
         if (currentToken().type == TokenType::RightParenthesis)
-        {
             break;
-        }
 
         if (currentToken().type != TokenType::Identifier)
         {
@@ -726,8 +753,8 @@ bool ProjectParser::parseExecutable(Project &project)
             return false;
         }
 
-        QString sourceName = currentToken().value;
-        Token sourceToken = currentToken();
+        const QString sourceName = currentToken().value;
+        const Token sourceToken = currentToken();
         ++m_position;
 
         if (project.source(sourceName) == nullptr)
@@ -746,13 +773,11 @@ bool ProjectParser::parseExecutable(Project &project)
     }
 
     if (!expectToken(TokenType::RightParenthesis, "')'"))
-    {
         return false;
-    }
 
     ProjectExecutable executable(executableName, output);
     executable.setRemoveRem(removeRem);
-    executable.setReplacements(replacements);
+    executable.setReplacementFiles(replacementFiles);
     executable.setSources(sources);
     executable.setComments(comments);
 
@@ -1204,6 +1229,57 @@ bool ProjectParser::parseRun(Project &project)
     {
         setError(QString("Duplicate or invalid Run configuration '%1'.").arg(runName), declarationToken);
         return false;
+    }
+
+    return true;
+}
+
+bool ProjectParser::validateReplacementFiles(const Project &project)
+{
+    QSet<QString> definedPlaceholders;
+
+    for (int executableIndex = 0; executableIndex < project.executables().size(); ++executableIndex)
+    {
+        const ProjectExecutable &executable = project.executables().at(executableIndex);
+
+        for (int fileIndex = 0; fileIndex < executable.replacementFiles().size(); ++fileIndex)
+        {
+            const QString replacementFileName = executable.replacementFiles().at(fileIndex);
+            const QString replacementFilePath = QDir(project.projectDirectory()).absoluteFilePath(replacementFileName);
+
+            QList<ProjectReplacement> replacements;
+            QString errorMessage;
+            int errorLine = 0;
+            int errorColumn = 0;
+
+            if (!ProjectReplacementFileParser::parseFile(replacementFilePath, replacements, errorMessage, errorLine, errorColumn))
+            {
+                m_errorMessage = QString("%1\nReplacement file: %2\nLine: %3\nColumn: %4")
+                .arg(errorMessage, replacementFilePath)
+                    .arg(errorLine)
+                    .arg(errorColumn);
+                m_errorLine = 0;
+                m_errorColumn = 0;
+                return false;
+            }
+
+            for (int replacementIndex = 0; replacementIndex < replacements.size(); ++replacementIndex)
+            {
+                const ProjectReplacement &replacement = replacements.at(replacementIndex);
+
+                if (definedPlaceholders.contains(replacement.placeholder))
+                {
+                    m_errorMessage = QString("Duplicate replacement placeholder '%1'.\nReplacement file: %2\nLine: %3")
+                    .arg(replacement.placeholder, replacement.filePath)
+                        .arg(replacement.line);
+                    m_errorLine = 0;
+                    m_errorColumn = 0;
+                    return false;
+                }
+
+                definedPlaceholders.insert(replacement.placeholder);
+            }
+        }
     }
 
     return true;

@@ -39,6 +39,7 @@ add_library(C64FoundryProject STATIC
 
     Project/ProjectParser.h Project/ProjectParser.cpp
     Project/ProjectWriter.h Project/ProjectWriter.cpp
+    Project/ProjectReplacementFileParser.h Project/ProjectReplacementFileParser.cpp
 )
 
 target_include_directories(C64FoundryProject
