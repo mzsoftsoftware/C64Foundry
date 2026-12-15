@@ -62,6 +62,7 @@ void BasicCompiler::appendWordToken(QByteArray &tokens, int tokenValue)
 }
 
 
+
 bool BasicCompiler::tokenizeLine(const BasicSourceLine &sourceLine, QByteArray &tokens, int &lineNumber, LanguageBuildResult &result)
 {
     int position = 0;
@@ -148,6 +149,30 @@ bool BasicCompiler::tokenizeLine(const BasicSourceLine &sourceLine, QByteArray &
                 ++position;
 
             const QString word = sourceLine.text.mid(wordStart, position - wordStart).toUpper();
+
+            if (sourceLine.dialectId == QStringLiteral("HARE") && word.startsWith(QStringLiteral("GO")) && word.length() > 2)
+            {
+                bool goNumberOk = false;
+                const int goNumber = word.mid(2).toInt(&goNumberOk);
+
+                if (goNumberOk && goNumber >= 0 && goNumber <= 15 && word == QStringLiteral("GO%1").arg(goNumber))
+                {
+                    const int goToToken = BasicLanguageDefinition::tokenValue(QStringLiteral("GO TO"), sourceLine.dialectId);
+
+                    if (goToToken < 0)
+                    {
+                        appendDiagnostic(result, QStringLiteral("The HARE GO command token is not available."), sourceLine.filePath, sourceLine.physicalLine, wordStart + 1);
+                        return false;
+                    }
+
+                    appendWordToken(tokens, goToToken);
+
+                    if (!appendText(tokens, word.mid(2), result, sourceLine, wordStart + 3))
+                        return false;
+
+                    continue;
+                }
+            }
 
             if (word == QStringLiteral("GO"))
             {
@@ -236,8 +261,6 @@ bool BasicCompiler::tokenizeLine(const BasicSourceLine &sourceLine, QByteArray &
 
     return true;
 }
-
-
 
 
 LanguageBuildResult BasicCompiler::compile(const Project &project, const QString &executableName) const

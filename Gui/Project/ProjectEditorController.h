@@ -31,6 +31,7 @@ public:
 
 private slots:
     void onEditProjectFileRequested();
+    void onAddNewFileRequested(const QString &sourceName);
     void onAddExistingFileRequested(const QString &sourceName);
     void onRenameSourceRequested(const QString &sourceName);
     void onRemoveSourceRequested(const QString &sourceName);

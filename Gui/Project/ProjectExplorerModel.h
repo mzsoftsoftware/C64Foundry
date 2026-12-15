@@ -47,10 +47,13 @@ private:
         SourceFile,
         Executable,
         ExecutableSource,
+        Replacements,
+        ReplacementFile,
         Disk,
         DiskExecutable,
         DiskFile,
-        Run
+        Run,
+        RunStep
     };
 
     struct Node

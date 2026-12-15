@@ -103,13 +103,17 @@ void ProjectExplorer::contextMenuEvent(QContextMenuEvent *event)
 
     QMenu menu(this);
 
+    QAction *addNewFileAction = menu.addAction(tr("Add New File..."));
     QAction *addExistingFileAction = menu.addAction(tr("Add Existing File..."));
+    menu.addSeparator();
     QAction *renameSourceAction = menu.addAction(tr("Rename Source"));
     QAction *removeSourceAction = menu.addAction(tr("Remove Source"));
 
     QAction *selectedAction = menu.exec(event->globalPos());
 
-    if (selectedAction == addExistingFileAction)
+    if (selectedAction == addNewFileAction)
+        emit addNewFileRequested(nodeName);
+    else if (selectedAction == addExistingFileAction)
         emit addExistingFileRequested(nodeName);
     else if (selectedAction == renameSourceAction)
         emit renameSourceRequested(nodeName);

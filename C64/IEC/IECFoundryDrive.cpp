@@ -278,8 +278,6 @@ void IECFoundryDrive::reset()
 }
 
 
-
-
 void IECFoundryDrive::processEvent(
     const IECProtocolEvent& event,
     IECProtocolResponse& response)
@@ -363,7 +361,6 @@ void IECFoundryDrive::processEvent(
                     : QStringLiteral("."));
         }
 
-        // Direkter 256-Byte-Pufferkanal "#".
         if (ptrChannelState->directBuffer)
         {
             if (ptrChannelState->inputBuffer.size() < 256)
@@ -431,8 +428,6 @@ void IECFoundryDrive::processEvent(
         if (event.mode != IECProtocolEvent::Mode::Listen)
             break;
 
-        // PRINT# auf "#" füllt zunächst nur den Puffer.
-        // Erst U2/B-W schreibt diesen Puffer auf den Datenträger.
         if (ptrChannelState->directBuffer)
         {
             if ((ptrChannelState->inputBuffer.size() == 255 ||
@@ -441,8 +436,6 @@ void IECFoundryDrive::processEvent(
             {
                 ptrChannelState->blockBuffer = ptrChannelState->inputBuffer;
 
-                // BASIC kann maximal 255 Zeichen in einem String übertragen.
-                // Der 256. Byteplatz des DOS-Sektorbuffers wird definiert genullt.
                 if (ptrChannelState->blockBuffer.size() == 255)
                     ptrChannelState->blockBuffer.append('\0');
 
@@ -461,7 +454,6 @@ void IECFoundryDrive::processEvent(
 
         if (ptrChannelState->type == ChannelType::File)
         {
-            // Ein REL-Datensatz wird mit UNLISTEN abgeschlossen.
             if (ptrChannelState->relativeFile)
             {
                 if (!ptrChannelState->inputBuffer.isEmpty())
@@ -469,7 +461,6 @@ void IECFoundryDrive::processEvent(
                     QByteArray data = ptrChannelState->inputBuffer;
                     ptrChannelState->inputBuffer.clear();
 
-                    // PRINT# hängt normalerweise ein CR an.
                     if (!data.isEmpty() &&
                         static_cast<quint8>(data.back()) == 0x0D)
                     {
@@ -491,8 +482,6 @@ void IECFoundryDrive::processEvent(
                         ptrChannelState->relativeRecordLength,
                         '\0');
 
-                    // Bei einem Schreibzugriff mitten im Datensatz müssen
-                    // die übrigen Bytes erhalten bleiben.
                     if (writePosition > 0)
                     {
                         if (!ptrDisk->readRelativeRecord(
@@ -503,8 +492,6 @@ void IECFoundryDrive::processEvent(
                             record.fill('\0');
                         }
 
-                        // Ein bisher leerer Datensatz wird durch einen
-                        // Schreibzugriff innerhalb des Datensatzes gültig.
                         if (!record.isEmpty() &&
                             static_cast<quint8>(record.at(0)) == 0xFF)
                         {
@@ -512,8 +499,6 @@ void IECFoundryDrive::processEvent(
                         }
                     }
 
-                    // CHR$(255) an Position 1 markiert einen leeren
-                    // Datensatz und wird vom Disk-Layer entsprechend erkannt.
                     if (writePosition == 0 &&
                         !data.isEmpty() &&
                         static_cast<quint8>(data.at(0)) == 0xFF)
@@ -545,8 +530,6 @@ void IECFoundryDrive::processEvent(
 
             if (!ptrChannelState->saveNameReceived)
             {
-                // Nicht trimmen: Das letzte Parameterbyte kann die binäre
-                // Record-Länge aus CHR$(...) sein.
                 QByteArray fileSpecification = ptrChannelState->inputBuffer;
                 ptrChannelState->inputBuffer.clear();
 
@@ -573,7 +556,12 @@ void IECFoundryDrive::processEvent(
 
                 bool replaceExistingFile = false;
 
-                if (fileName.left(3).toUpper() == QByteArrayLiteral("@0:"))
+                if (fileName.left(2).toUpper() == QByteArrayLiteral("@:"))
+                {
+                    replaceExistingFile = true;
+                    fileName.remove(0, 2);
+                }
+                else if (fileName.left(3).toUpper() == QByteArrayLiteral("@0:"))
                 {
                     replaceExistingFile = true;
                     fileName.remove(0, 3);
@@ -596,8 +584,6 @@ void IECFoundryDrive::processEvent(
 
                 ptrChannelState->fileName = fileName;
 
-                // "#" öffnet einen direkten 256-Byte-Pufferkanal.
-                // Es darf dafür kein normaler File-Writer gestartet werden.
                 if (fileName == QByteArrayLiteral("#"))
                 {
                     ptrChannelState->directBuffer = true;
@@ -613,7 +599,6 @@ void IECFoundryDrive::processEvent(
                     break;
                 }
 
-                // Sekundärkanal 0 wird für LOAD verwendet.
                 if (event.secondaryAddress == 0)
                     break;
 
@@ -704,8 +689,6 @@ void IECFoundryDrive::processEvent(
                     break;
                 }
 
-                // Auch eine bereits vorhandene REL-Datei kann ohne
-                // erneutes ,L,RecordLength geöffnet werden.
                 IECFoundryDisk::RelativeFileInfo relativeInfo;
 
                 if (!replaceExistingFile &&
@@ -728,7 +711,6 @@ void IECFoundryDrive::processEvent(
                     break;
                 }
 
-                // Ein expliziter Lesezugriff darf keinen Schreibvorgang starten.
                 if (readMode)
                 {
                     if (replaceExistingFile)
@@ -781,8 +763,6 @@ void IECFoundryDrive::processEvent(
         break;
 
     case IECProtocolEvent::Type::SecondaryAddressReceived:
-        // Der DOS-Kanal wird beim LISTEN bereits durch die Sekundäradresse
-        // ausgewählt. Ein separates Open-Ereignis kommt dafür nicht immer.
         if (event.mode == IECProtocolEvent::Mode::Listen &&
             event.secondaryAddress == 15 &&
             !ptrChannelState->opened)
@@ -817,9 +797,6 @@ void IECFoundryDrive::processEvent(
             break;
         }
 
-        // NEU:
-        // Ein direkter "#" Kanal ist ausschließlich ein Pufferkanal.
-        // Er darf niemals als normale Datei geöffnet bzw. gelesen werden.
         if (ptrChannelState->directBuffer)
             break;
 
@@ -884,8 +861,6 @@ void IECFoundryDrive::processEvent(
                 break;
             }
 
-            // Datei nur beim ersten TALK öffnen.
-            // Bei weiteren TALK-Vorgängen bleibt die aktuelle Position erhalten.
             if (!ptrChannelState->fileReadInitialized)
             {
                 IECFoundryDisk::FileOpenResult openResult;
@@ -914,9 +889,6 @@ void IECFoundryDrive::processEvent(
     case IECProtocolEvent::Type::RequestNextDataBlock:
         if (event.mode == IECProtocolEvent::Mode::Talk)
         {
-            // NEU:
-            // Auch Folgeanforderungen dürfen keinen Datenstrom
-            // für einen direkten "#" Pufferkanal starten.
             if (ptrChannelState->directBuffer)
                 break;
 
@@ -939,7 +911,6 @@ void IECFoundryDrive::processEvent(
         break;
 
     case IECProtocolEvent::Type::DeviceDeselected:
-        // Geöffnete Kanäle bleiben über UNLISTEN und UNTALK hinweg erhalten.
         break;
     }
 }

@@ -55,6 +55,9 @@ ProjectEditorController::ProjectEditorController(
     connect(m_ptrProjectExplorer, &ProjectExplorer::editProjectFileRequested,
             this, &ProjectEditorController::onEditProjectFileRequested);
 
+    connect(m_ptrProjectExplorer, &ProjectExplorer::addNewFileRequested,
+            this, &ProjectEditorController::onAddNewFileRequested);
+
     connect(m_ptrProjectExplorer, &ProjectExplorer::addExistingFileRequested,
             this, &ProjectEditorController::onAddExistingFileRequested);
 
@@ -266,7 +269,6 @@ void ProjectEditorController::onProjectExplorerDoubleClicked(const QModelIndex &
 
     openSourceFile(filePath, icon, languageId, dialectId);
 }
-
 
 
 bool ProjectEditorController::openSourceFile(
@@ -805,4 +807,107 @@ bool ProjectEditorController::saveProjectFile(QPlainTextEdit *editor)
     updateSourceFileActions();
 
     return true;
+}
+
+void ProjectEditorController::onAddNewFileRequested(const QString &sourceName)
+{
+    if (m_ptrProject == nullptr || m_ptrProject->projectFilePath().isEmpty() || m_ptrProject->source(sourceName) == nullptr)
+        return;
+
+    const QString sourceDirectory = m_ptrProject->sourceDirectory(sourceName);
+
+    if (sourceDirectory.isEmpty())
+        return;
+
+    if (!QDir().mkpath(sourceDirectory))
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Add New File"),
+            tr("The source directory could not be created:\n%1").arg(sourceDirectory));
+
+        return;
+    }
+
+    const QString filePath = QFileDialog::getSaveFileName(
+        m_ptrDialogParent,
+        tr("Add New File"),
+        sourceDirectory,
+        tr("All Files (*)"));
+
+    if (filePath.isEmpty())
+        return;
+
+    const QString absolutePath = QFileInfo(filePath).absoluteFilePath();
+    const QString relativePath = QDir(sourceDirectory).relativeFilePath(absolutePath);
+    const QString normalizedRelativePath = QDir::cleanPath(QDir::fromNativeSeparators(relativePath));
+
+    const ProjectSource *source = m_ptrProject->source(sourceName);
+
+    if (source == nullptr || source->files().contains(normalizedRelativePath))
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Add New File"),
+            tr("This file is already part of the source group."));
+
+        return;
+    }
+
+    QFile newFile(absolutePath);
+
+    if (!newFile.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+    {
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Add New File"),
+            tr("The new file could not be created:\n%1\n\n%2")
+                .arg(absolutePath, newFile.errorString()));
+
+        return;
+    }
+
+    newFile.close();
+
+    Project previousProject = *m_ptrProject;
+
+    if (!m_ptrProject->addSourceFile(sourceName, normalizedRelativePath))
+    {
+        QFile::remove(absolutePath);
+
+        QMessageBox::warning(
+            m_ptrDialogParent,
+            tr("Add New File"),
+            tr("The file could not be added to the source group."));
+
+        return;
+    }
+
+    if (!saveProjectChanges(previousProject))
+    {
+        QFile::remove(absolutePath);
+        refreshProjectExplorer();
+        return;
+    }
+
+    const ProjectSource *updatedSource = m_ptrProject->source(sourceName);
+
+    if (updatedSource == nullptr)
+        return;
+
+    QIcon icon;
+
+    if (m_ptrLanguagePluginManager != nullptr)
+    {
+        LanguagePlugin *plugin = m_ptrLanguagePluginManager->plugin(updatedSource->languageId());
+
+        if (plugin != nullptr && plugin->supportsDialect(updatedSource->dialectId()))
+            icon = plugin->sourceFileIcon(updatedSource->dialectId());
+    }
+
+    openSourceFile(
+        absolutePath,
+        icon,
+        updatedSource->languageId(),
+        updatedSource->dialectId());
 }

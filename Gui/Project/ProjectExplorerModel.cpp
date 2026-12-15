@@ -105,6 +105,34 @@ void ProjectExplorerModel::setProject(const Project *project, const QString &pro
                         QString("Source group"),
                         executableNode);
                 }
+
+                if (!executable->replacementFiles().isEmpty())
+                {
+                    Node *replacementsNode = createNode(
+                        NodeType::Replacements,
+                        QStringLiteral("Replacements"),
+                        QStringLiteral("Replacement files"),
+                        executableNode);
+
+                    for (int j = 0; j < executable->replacementFiles().size(); ++j)
+                    {
+                        const QString replacementPath = executable->replacementFiles().at(j);
+                        const QString absolutePath = QDir(project->projectDirectory()).absoluteFilePath(replacementPath);
+                        const QFileInfo fileInfo(absolutePath);
+
+                        Node *replacementFileNode = createNode(
+                            NodeType::ReplacementFile,
+                            fileInfo.fileName(),
+                            replacementPath,
+                            replacementsNode);
+
+                        replacementFileNode->filePath = fileInfo.absoluteFilePath();
+                        replacementFileNode->missing = !fileInfo.exists() || !fileInfo.isFile();
+
+                        if (replacementFileNode->missing)
+                            replacementFileNode->toolTip = QString("%1\nFile not found").arg(replacementPath);
+                    }
+                }
             }
             else if (declaration.type() == ProjectDeclarationType::Disk)
             {
@@ -144,11 +172,48 @@ void ProjectExplorerModel::setProject(const Project *project, const QString &pro
                 if (run == nullptr)
                     continue;
 
-                createNode(
+                Node *runNode = createNode(
                     NodeType::Run,
                     run->name(),
                     QString("%1 step(s)").arg(run->steps().size()),
                     projectNode);
+
+                for (int j = 0; j < run->steps().size(); ++j)
+                {
+                    const ProjectRunStep &step = run->steps().at(j);
+                    QString stepText;
+
+                    switch (step.type())
+                    {
+                    case ProjectRunStepType::ResetHard:
+                        stepText = QStringLiteral("RESET HARD");
+                        break;
+
+                    case ProjectRunStepType::ResetSoft:
+                        stepText = QStringLiteral("RESET SOFT");
+                        break;
+
+                    case ProjectRunStepType::LoadDisk:
+                        stepText = QString("LOAD_DISK %1 %2")
+                                       .arg(static_cast<int>(step.deviceNumber()))
+                                       .arg(step.value());
+                        break;
+
+                    case ProjectRunStepType::LoadPRG:
+                        stepText = QString("LOAD_PRG %1").arg(step.value());
+                        break;
+
+                    case ProjectRunStepType::Run:
+                        stepText = QStringLiteral("RUN");
+                        break;
+                    }
+
+                    createNode(
+                        NodeType::RunStep,
+                        stepText,
+                        QString("Step %1").arg(j + 1),
+                        runNode);
+                }
             }
         }
     }
@@ -240,8 +305,11 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
     if (role == Qt::ToolTipRole)
         return node->toolTip;
 
-    if (role == Qt::UserRole && node->type == NodeType::SourceFile)
+    if (role == Qt::UserRole &&
+        (node->type == NodeType::SourceFile || node->type == NodeType::ReplacementFile))
+    {
         return node->filePath;
+    }
 
     if (role == LanguageIdRole && node->type == NodeType::SourceFile)
         return node->languageId;
@@ -259,6 +327,12 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
 
         if (node->type == NodeType::Executable)
             return QStringLiteral("Executable");
+
+        if (node->type == NodeType::Replacements)
+            return QStringLiteral("Replacements");
+
+        if (node->type == NodeType::ReplacementFile)
+            return QStringLiteral("ReplacementFile");
 
         if (node->type == NodeType::Run)
             return QStringLiteral("Run");
@@ -290,11 +364,14 @@ QVariant ProjectExplorerModel::data(const QModelIndex &modelIndex, int role) con
 
         case NodeType::Source:
         case NodeType::Directory:
+        case NodeType::Replacements:
             standardPixmap = QStyle::SP_DirIcon;
             break;
 
         case NodeType::SourceFile:
+        case NodeType::ReplacementFile:
         case NodeType::DiskFile:
+        case NodeType::RunStep:
             standardPixmap = QStyle::SP_FileIcon;
             break;
 
