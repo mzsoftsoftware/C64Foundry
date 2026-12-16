@@ -148,9 +148,12 @@ bool IECFoundryDisk::ejectImage()
 
     if (m_imageModified && !saveImageInternal())
     {
-        recordImageEvent(IECDriveImageEvent::Type::Error,
-                         m_imageFileName,
-                         m_lastError);
+        recordImageEvent(
+            IECDriveImageEvent::Type::Error,
+            m_imageFileName,
+            m_lastError);
+
+        return false;
     }
 
     const QString previousFileName = m_imageFileName;
@@ -160,8 +163,9 @@ bool IECFoundryDisk::ejectImage()
     m_imageValid = false;
     m_imageModified = false;
 
-    recordImageEvent(IECDriveImageEvent::Type::ImageEjected,
-                     previousFileName);
+    recordImageEvent(
+        IECDriveImageEvent::Type::ImageEjected,
+        previousFileName);
 
     return true;
 }
@@ -4369,3 +4373,200 @@ bool IECFoundryDisk::addHostFile(const QString& filePath, const bool programFile
     return true;
 }
 
+bool IECFoundryDisk::readFileData(const QByteArray& fileName, const quint8 expectedFileType, QByteArray& data)
+{
+    m_lastError.clear();
+    data.clear();
+    setDosStatus(0, QByteArrayLiteral("OK"));
+
+    if (!imageValid())
+    {
+        m_lastError = QStringLiteral("Kein Disketten-Image geladen.");
+        setDosStatus(74, QByteArrayLiteral("DRIVE NOT READY"));
+        return false;
+    }
+
+    if (expectedFileType != 1 && expectedFileType != 2)
+    {
+        m_lastError = QStringLiteral("Der angeforderte Dateityp wird nicht unterstützt.");
+        setDosStatus(30, QByteArrayLiteral("SYNTAX ERROR"));
+        return false;
+    }
+
+    const QByteArray requestedName = normalizeDiskFileName(fileName);
+
+    if (requestedName.isEmpty())
+    {
+        m_lastError = QStringLiteral("Es wurde kein Dateiname angegeben.");
+        setDosStatus(34, QByteArrayLiteral("NO FILE GIVEN"));
+        return false;
+    }
+
+    quint8 directoryTrack = 18;
+    quint8 directorySector = 1;
+    quint8 fileTrack = 0;
+    quint8 fileSector = 0;
+    quint8 fileType = 0;
+    bool fileFound = false;
+
+    QSet<quint16> visitedDirectorySectors;
+
+    while (directoryTrack != 0)
+    {
+        if (directoryTrack == 18 && directorySector >= 19)
+        {
+            m_lastError = QStringLiteral("Ungültiger Directory-Sektor.");
+            setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"), directoryTrack, directorySector);
+            return false;
+        }
+
+        const quint16 sectorKey =
+            (static_cast<quint16>(directoryTrack) << 8) | directorySector;
+
+        if (visitedDirectorySectors.contains(sectorKey))
+        {
+            m_lastError = QStringLiteral("Die Directory-Sektorkette enthält einen Zyklus.");
+            setDosStatus(71, QByteArrayLiteral("DIRECTORY ERROR"), directoryTrack, directorySector);
+            return false;
+        }
+
+        visitedDirectorySectors.insert(sectorKey);
+
+        QByteArray directoryData;
+
+        if (!readSectorInternal(directoryTrack, directorySector, directoryData, false))
+            return false;
+
+        for (int entryOffset = 2; entryOffset + 29 < directoryData.size(); entryOffset += 32)
+        {
+            const quint8 entryType = static_cast<quint8>(directoryData.at(entryOffset));
+
+            if ((entryType & 0x07U) != 1 && (entryType & 0x07U) != 2)
+                continue;
+
+            const QByteArray entryName =
+                normalizeDiskFileName(directoryData.mid(entryOffset + 3, 16));
+
+            if (entryName != requestedName)
+                continue;
+
+            fileType = entryType & 0x07U;
+            fileTrack = static_cast<quint8>(directoryData.at(entryOffset + 1));
+            fileSector = static_cast<quint8>(directoryData.at(entryOffset + 2));
+            fileFound = true;
+            break;
+        }
+
+        if (fileFound)
+            break;
+
+        directoryTrack = static_cast<quint8>(directoryData.at(0));
+        directorySector = static_cast<quint8>(directoryData.at(1));
+    }
+
+    if (!fileFound)
+    {
+        m_lastError = QStringLiteral("Datei auf der Disk nicht gefunden: %1")
+        .arg(QString::fromLatin1(requestedName));
+        setDosStatus(62, QByteArrayLiteral("FILE NOT FOUND"));
+        return false;
+    }
+
+    if (fileType != expectedFileType)
+    {
+        m_lastError = QStringLiteral("Der Dateityp auf der Disk stimmt nicht mit der angeforderten Host-Dateiendung überein.");
+        setDosStatus(64, QByteArrayLiteral("FILE TYPE MISMATCH"));
+        return false;
+    }
+
+    if (fileTrack == 0)
+    {
+        if (fileSector != 0 || fileType == 2)
+        {
+            m_lastError = QStringLiteral("Der Directory-Eintrag einer leeren Datei ist ungültig.");
+            setDosStatus(66, QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"));
+            return false;
+        }
+
+        return true;
+    }
+
+    if (fileTrack == 18 || sectorOffset(fileTrack, fileSector) < 0)
+    {
+        m_lastError = QStringLiteral("Der erste Dateisektor ist ungültig.");
+        setDosStatus(66, QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"), fileTrack, fileSector);
+        return false;
+    }
+
+    QByteArray fileData;
+    QSet<quint16> visitedFileSectors;
+
+    while (fileTrack != 0)
+    {
+        if (fileTrack == 18 || sectorOffset(fileTrack, fileSector) < 0)
+        {
+            m_lastError = QStringLiteral("Die Dateisektorkette enthält einen ungültigen Sektor.");
+            setDosStatus(66, QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"), fileTrack, fileSector);
+            return false;
+        }
+
+        const quint16 sectorKey =
+            (static_cast<quint16>(fileTrack) << 8) | fileSector;
+
+        if (visitedFileSectors.contains(sectorKey))
+        {
+            m_lastError = QStringLiteral("Die Dateisektorkette enthält einen Zyklus.");
+            setDosStatus(66, QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"), fileTrack, fileSector);
+            return false;
+        }
+
+        visitedFileSectors.insert(sectorKey);
+
+        QByteArray sectorData;
+
+        if (!readSectorInternal(fileTrack, fileSector, sectorData, false))
+            return false;
+
+        const quint8 nextTrack = static_cast<quint8>(sectorData.at(0));
+        const quint8 nextSector = static_cast<quint8>(sectorData.at(1));
+
+        if (nextTrack != 0)
+        {
+            if (nextTrack == 18 || sectorOffset(nextTrack, nextSector) < 0)
+            {
+                m_lastError = QStringLiteral("Die Dateisektorkette enthält einen ungültigen Folge-Sektor.");
+                setDosStatus(66, QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"), nextTrack, nextSector);
+                return false;
+            }
+
+            fileData.append(sectorData.mid(2, 254));
+        }
+        else
+        {
+            const int payloadSize = static_cast<int>(nextSector) - 1;
+
+            if (payloadSize < 0 || payloadSize > 254)
+            {
+                m_lastError = QStringLiteral("Der letzte Dateisektor enthält eine ungültige Länge.");
+                setDosStatus(66, QByteArrayLiteral("ILLEGAL TRACK OR SECTOR"), fileTrack, fileSector);
+                return false;
+            }
+
+            fileData.append(sectorData.mid(2, payloadSize));
+        }
+
+        fileTrack = nextTrack;
+        fileSector = nextSector;
+    }
+
+    if (fileType == 2 && fileData.size() < 2)
+    {
+        m_lastError = QStringLiteral("Die PRG-Datei enthält keine vollständige Ladeadresse.");
+        setDosStatus(23, QByteArrayLiteral("READ ERROR"));
+        return false;
+    }
+
+    data = fileData;
+
+    return true;
+}

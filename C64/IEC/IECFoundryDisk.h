@@ -91,6 +91,7 @@ public:
     bool createDirectoryProgram(QByteArray& program);
     bool openFile(const QByteArray& fileName, FileOpenResult& result);
     bool readFileBlock(quint8 track, quint8 sector, FileDataBlock& block);
+    bool readFileData(const QByteArray& fileName, quint8 expectedFileType, QByteArray& data);
 
     QQueue<IECDriveImageEvent> takeImageEvents();
     QQueue<SectorAccessStatus> takeSectorAccessEvents();

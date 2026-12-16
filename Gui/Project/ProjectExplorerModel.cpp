@@ -29,6 +29,7 @@ ProjectExplorerModel::~ProjectExplorerModel()
 
 
 
+
 void ProjectExplorerModel::setProject(const Project *project, const QString &projectDirectory)
 {
     Q_UNUSED(projectDirectory);
@@ -197,6 +198,16 @@ void ProjectExplorerModel::setProject(const Project *project, const QString &pro
                         stepText = QString("LOAD_DISK %1 %2")
                                        .arg(static_cast<int>(step.deviceNumber()))
                                        .arg(step.value());
+                        break;
+
+                    case ProjectRunStepType::EjectDisk:
+                        stepText = QString("EJECT %1")
+                                       .arg(static_cast<int>(step.deviceNumber()));
+                        break;
+
+                    case ProjectRunStepType::ExtractDisk:
+                        stepText = QString("EXTRACT_DISK %1 %2")
+                                       .arg(step.value(), step.fileName());
                         break;
 
                     case ProjectRunStepType::LoadPRG:

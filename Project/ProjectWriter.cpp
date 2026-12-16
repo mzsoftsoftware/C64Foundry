@@ -532,6 +532,39 @@ bool ProjectWriter::writeRun(QString &text, const Project &project, const QStrin
             text.append(QString("    LOAD_DISK %1 %2\n").arg(step.deviceNumber()).arg(step.value()));
             break;
 
+        case ProjectRunStepType::EjectDisk:
+            if (step.deviceNumber() < 4 || step.deviceNumber() > 30)
+            {
+                setError(QString("Run configuration '%1' contains an invalid EJECT IEC device number.").arg(name));
+                return false;
+            }
+
+            text.append(QString("    EJECT %1\n").arg(step.deviceNumber()));
+            break;
+
+        case ProjectRunStepType::ExtractDisk:
+            if (step.value().isEmpty() ||
+                !isValidIdentifier(step.value()) ||
+                project.disk(step.value()) == nullptr ||
+                step.fileName().isEmpty() ||
+                step.path().isEmpty() ||
+                step.fileName().contains('/') ||
+                step.fileName().contains('\\') ||
+                step.fileName().contains('"') ||
+                step.path().contains('"') ||
+                step.fileName().contains('\n') ||
+                step.fileName().contains('\r') ||
+                step.path().contains('\n') ||
+                step.path().contains('\r'))
+            {
+                setError(QString("Run configuration '%1' contains an invalid EXTRACT_DISK operation.").arg(name));
+                return false;
+            }
+
+            text.append(QString("    EXTRACT_DISK %1 \"%2\" \"%3\"\n")
+                            .arg(step.value(), step.fileName(), step.path()));
+            break;
+
         case ProjectRunStepType::LoadPRG:
             if (step.value().isEmpty() || !isValidIdentifier(step.value()))
             {

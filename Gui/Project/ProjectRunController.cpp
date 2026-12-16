@@ -1,6 +1,8 @@
 #include "ProjectRunController.h"
 
 #include <QTimer>
+#include <QDir>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QSharedPointer>
@@ -16,6 +18,7 @@
 #include "C64/IEC/IECDeviceRequest.h"
 #include "C64/IEC/IECFoundryDriveConfiguration.h"
 #include "C64/IEC/IECFoundryDiskConfiguration.h"
+#include "C64/IEC/IECFoundryDisk.h"
 #include "C64/IEC/IECResponse.h"
 
 #include "Gui/Project/ProjectExplorer.h"
@@ -183,6 +186,50 @@ void ProjectRunController::run(const QString &requestedRunName)
                 return;
             }
         }
+        else if (step.type() == ProjectRunStepType::EjectDisk)
+        {
+            quint64 deviceId = 0;
+
+            if (!findDriveConfiguration(step.deviceNumber(), deviceId))
+            {
+                QMessageBox::critical(
+                    m_ptrDialogParent,
+                    tr("Run"),
+                    tr("No enabled FoundryDrive is configured for IEC device number %1.")
+                        .arg(step.deviceNumber()));
+
+                return;
+            }
+        }
+        else if (step.type() == ProjectRunStepType::ExtractDisk)
+        {
+            const ProjectDisk *projectDisk = m_ptrProject->disk(step.value());
+
+            if (projectDisk == nullptr)
+            {
+                QMessageBox::critical(
+                    m_ptrDialogParent,
+                    tr("Run"),
+                    tr("The Disk '%1' referenced by EXTRACT_DISK does not exist.")
+                        .arg(step.value()));
+
+                return;
+            }
+
+            const QString diskPath = m_ptrProject->buildOutputPath(projectDisk->output());
+            const QFileInfo diskInfo(diskPath);
+
+            if (!diskInfo.isFile() || !diskInfo.isReadable())
+            {
+                QMessageBox::critical(
+                    m_ptrDialogParent,
+                    tr("Run"),
+                    tr("The Disk image required by EXTRACT_DISK could not be found or read:\n%1")
+                        .arg(diskPath));
+
+                return;
+            }
+        }
         else if (step.type() == ProjectRunStepType::LoadPRG)
         {
             const ProjectExecutable *executable = m_ptrProject->executable(step.value());
@@ -252,7 +299,6 @@ void ProjectRunController::run(const QString &requestedRunName)
         advanceRun();
     }
 }
-
 
 bool ProjectRunController::findDriveConfiguration(const quint8 deviceNumber, quint64 &deviceId) const
 {
@@ -337,6 +383,15 @@ void ProjectRunController::advanceRun()
         stepDescription = tr("LOAD_DISK %1 %2").arg(step.deviceNumber()).arg(step.value());
         break;
 
+    case ProjectRunStepType::EjectDisk:
+        stepDescription = tr("EJECT %1").arg(step.deviceNumber());
+        break;
+
+    case ProjectRunStepType::ExtractDisk:
+        stepDescription = tr("EXTRACT_DISK %1 %2")
+                              .arg(step.value(), step.fileName());
+        break;
+
     case ProjectRunStepType::LoadPRG:
         stepDescription = tr("LOAD_PRG %1").arg(step.value());
         break;
@@ -404,6 +459,44 @@ void ProjectRunController::advanceRun()
         return;
     }
 
+    case ProjectRunStepType::EjectDisk:
+    {
+        quint64 deviceId = 0;
+
+        if (!findDriveConfiguration(step.deviceNumber(), deviceId))
+        {
+            failRun(tr("No enabled FoundryDrive is configured for IEC device number %1.")
+                        .arg(step.deviceNumber()));
+            return;
+        }
+
+        m_pendingOperation = PendingOperation::EjectDisk;
+        m_pendingIECRequestId = m_ptrEmulatorController->request(
+            new IECFoundryDriveEjectImageRequest(
+                deviceId,
+                step.deviceNumber()));
+
+        if (m_pendingIECRequestId == 0)
+            failRun(tr("The EJECT request could not be submitted."));
+
+        return;
+    }
+
+    case ProjectRunStepType::ExtractDisk:
+    {
+        QString errorMessage;
+
+        if (!extractDiskFile(step, errorMessage))
+        {
+            failRun(errorMessage);
+            return;
+        }
+
+        ++m_currentStepIndex;
+        advanceRun();
+        return;
+    }
+
     case ProjectRunStepType::LoadPRG:
     {
         if (!m_programs.contains(m_currentStepIndex))
@@ -453,7 +546,6 @@ void ProjectRunController::advanceRun()
         return;
     }
 }
-
 
 void ProjectRunController::submitEmulatorRequest(EmulatorRequest *request, PendingOperation operation)
 {
@@ -663,20 +755,44 @@ void ProjectRunController::onIECRequestDone(QSharedPointer<IECResponse> response
         return;
     }
 
+    const PendingOperation operation = m_pendingOperation;
+
     m_pendingIECRequestId = 0;
     m_pendingOperation = PendingOperation::None;
 
     if (!response->success())
     {
-        failRun(tr("The IEC device rejected LOAD_DISK while executing '%1'.").arg(m_runName));
+        const IECFoundryDriveResponse *ptrDriveResponse =
+            dynamic_cast<const IECFoundryDriveResponse *>(response.data());
+
+        QString errorMessage;
+
+        if (ptrDriveResponse != nullptr)
+            errorMessage = ptrDriveResponse->errorMessage();
+
+        if (errorMessage.isEmpty())
+        {
+            if (operation == PendingOperation::EjectDisk)
+                errorMessage = tr("The IEC device rejected EJECT.");
+            else
+                errorMessage = tr("The IEC device rejected LOAD_DISK.");
+        }
+
+        failRun(tr("%1\n\n%2")
+                    .arg(operation == PendingOperation::EjectDisk
+                             ? tr("EJECT failed while executing '%1'.").arg(m_runName)
+                             : tr("LOAD_DISK failed while executing '%1'.").arg(m_runName),
+                         errorMessage));
         return;
     }
+
+    if (operation == PendingOperation::EjectDisk)
+        appendLog(tr("Disk ejected successfully from IEC device %1.")
+                      .arg(m_steps.at(m_currentStepIndex).deviceNumber()));
 
     ++m_currentStepIndex;
     advanceRun();
 }
-
-
 
 void ProjectRunController::finishRun()
 {
@@ -760,3 +876,132 @@ void ProjectRunController::appendLog(const QString &message)
     m_ptrRunOutput->appendPlainText(message);
 }
 
+bool ProjectRunController::extractDiskFile(const ProjectRunStep &step, QString &errorMessage)
+{
+    errorMessage.clear();
+
+    if (m_ptrProject == nullptr)
+    {
+        errorMessage = tr("No project is available for EXTRACT_DISK.");
+        return false;
+    }
+
+    const ProjectDisk *projectDisk = m_ptrProject->disk(step.value());
+
+    if (projectDisk == nullptr)
+    {
+        errorMessage = tr("The Disk '%1' does not exist.").arg(step.value());
+        return false;
+    }
+
+    if (step.fileName().isEmpty() ||
+        step.fileName().contains('/') ||
+        step.fileName().contains('\\'))
+    {
+        errorMessage = tr("EXTRACT_DISK requires a filename without a directory path.");
+        return false;
+    }
+
+    const QFileInfo hostFileInfo(step.fileName());
+    const QString suffix = hostFileInfo.suffix().toLower();
+    const QString diskFileName = hostFileInfo.completeBaseName();
+
+    quint8 expectedFileType = 0;
+
+    if (suffix == QStringLiteral("seq"))
+    {
+        expectedFileType = 1;
+    }
+    else if (suffix == QStringLiteral("prg"))
+    {
+        expectedFileType = 2;
+    }
+    else
+    {
+        errorMessage = tr("EXTRACT_DISK supports only .seq and .prg files: %1")
+        .arg(step.fileName());
+        return false;
+    }
+
+    if (diskFileName.isEmpty() ||
+        diskFileName.size() > 16 ||
+        QString::fromLatin1(diskFileName.toLatin1()) != diskFileName)
+    {
+        errorMessage = tr("The disk filename is invalid or exceeds the 16-character C64 filename limit: %1")
+        .arg(step.fileName());
+        return false;
+    }
+
+    const QString diskPath =
+        m_ptrProject->buildOutputPath(projectDisk->output());
+
+    IECFoundryDiskConfiguration diskConfiguration;
+    diskConfiguration.setEnabled(true);
+    diskConfiguration.setImageFileName(diskPath);
+
+    IECFoundryDisk disk(diskConfiguration);
+
+    if (!disk.imageValid())
+    {
+        errorMessage = tr("The Disk image could not be opened:\n%1\n\n%2")
+        .arg(diskPath, disk.lastError());
+        return false;
+    }
+
+    QByteArray fileData;
+
+    if (!disk.readFileData(
+            diskFileName.toLatin1(),
+            expectedFileType,
+            fileData))
+    {
+        errorMessage = tr("Could not extract '%1' from Disk '%2':\n%3")
+        .arg(step.fileName(), step.value(), disk.lastError());
+        return false;
+    }
+
+    const QString targetDirectory =
+        QDir(m_ptrProject->projectDirectory()).absoluteFilePath(step.path());
+
+    QDir directory;
+
+    if (!directory.mkpath(targetDirectory))
+    {
+        errorMessage = tr("The EXTRACT_DISK destination directory could not be created:\n%1")
+        .arg(targetDirectory);
+        return false;
+    }
+
+    const QString targetFilePath =
+        QDir(targetDirectory).filePath(step.fileName());
+
+    QSaveFile outputFile(targetFilePath);
+
+    if (!outputFile.open(QIODevice::WriteOnly))
+    {
+        errorMessage = tr("The extracted file could not be opened for writing:\n%1\n\n%2")
+        .arg(targetFilePath, outputFile.errorString());
+        return false;
+    }
+
+    if (outputFile.write(fileData) != fileData.size())
+    {
+        errorMessage = tr("The extracted file could not be completely written:\n%1\n\n%2")
+        .arg(targetFilePath, outputFile.errorString());
+        outputFile.cancelWriting();
+        return false;
+    }
+
+    if (!outputFile.commit())
+    {
+        errorMessage = tr("The extracted file could not be saved:\n%1\n\n%2")
+        .arg(targetFilePath, outputFile.errorString());
+        return false;
+    }
+
+    appendLog(tr("Extracted %1 from %2 to %3 (%4 bytes).")
+                  .arg(step.fileName(), step.value(), targetFilePath)
+                  .arg(fileData.size()));
+
+    return true;
+}

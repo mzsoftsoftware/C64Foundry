@@ -55,10 +55,12 @@ private:
         WaitAfterReset,
         RunKeyPress,
         RunKeyRelease,
-        LoadDisk
+        LoadDisk,
+        EjectDisk
     };
 
     bool findDriveConfiguration(quint8 deviceNumber, quint64 &deviceId) const;
+    bool extractDiskFile(const ProjectRunStep &step, QString &errorMessage);
 
     void appendLog(const QString &message);
     void advanceRun();

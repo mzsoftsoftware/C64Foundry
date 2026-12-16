@@ -1177,6 +1177,95 @@ bool ProjectParser::parseRun(Project &project)
                 diskName,
                 static_cast<quint8>(deviceNumber)));
         }
+        else if (stepName == "EJECT")
+        {
+            QString deviceNumberText;
+
+            if (!readValue(deviceNumberText))
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The EJECT IEC device number is missing.", currentToken());
+
+                return false;
+            }
+
+            bool conversionOk = false;
+            const uint deviceNumber = deviceNumberText.toUInt(&conversionOk, 10);
+
+            if (!conversionOk || deviceNumber < 4 || deviceNumber > 30)
+            {
+                setError("The EJECT IEC device number must be between 4 and 30.", stepToken);
+                return false;
+            }
+
+            run.addStep(ProjectRunStep(
+                ProjectRunStepType::EjectDisk,
+                QString(),
+                static_cast<quint8>(deviceNumber)));
+        }
+        else if (stepName == "EXTRACT_DISK")
+        {
+            if (currentToken().type != TokenType::Identifier)
+            {
+                setError("Expected a Disk name after EXTRACT_DISK.", currentToken());
+                return false;
+            }
+
+            QString diskName;
+
+            if (!readValue(diskName) || diskName.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The EXTRACT_DISK Disk name is missing.", currentToken());
+
+                return false;
+            }
+
+            if (project.disk(diskName) == nullptr)
+            {
+                setError(QString("EXTRACT_DISK references undefined Disk '%1'.").arg(diskName), stepToken);
+                return false;
+            }
+
+            if (currentToken().type != TokenType::String)
+            {
+                setError("Expected a quoted filename after the EXTRACT_DISK Disk name.", currentToken());
+                return false;
+            }
+
+            QString fileName;
+
+            if (!readValue(fileName) || fileName.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The EXTRACT_DISK filename is missing.", currentToken());
+
+                return false;
+            }
+
+            if (currentToken().type != TokenType::String)
+            {
+                setError("Expected a quoted destination path after the EXTRACT_DISK filename.", currentToken());
+                return false;
+            }
+
+            QString path;
+
+            if (!readValue(path) || path.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The EXTRACT_DISK destination path is missing.", currentToken());
+
+                return false;
+            }
+
+            run.addStep(ProjectRunStep(
+                ProjectRunStepType::ExtractDisk,
+                diskName,
+                0,
+                fileName,
+                path));
+        }
         else if (stepName == "LOAD_PRG")
         {
             if (currentToken().type != TokenType::Identifier)
