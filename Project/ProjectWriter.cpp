@@ -434,15 +434,18 @@ bool ProjectWriter::appendComments(QString &text, const QStringList &comments)
 bool ProjectWriter::isValidIdentifier(const QString &value) const
 {
     if (value.isEmpty())
-    {
         return false;
-    }
 
     for (int i = 0; i < value.size(); ++i)
     {
-        QChar character = value.at(i);
+        const QChar character = value.at(i);
 
-        if (character.isSpace() || character == '(' || character == ')' || character == '"' || character == '#')
+        if (character.isSpace() ||
+            character == '(' ||
+            character == ')' ||
+            character == '"' ||
+            character == '`' ||
+            character == '#')
         {
             return false;
         }
@@ -451,13 +454,15 @@ bool ProjectWriter::isValidIdentifier(const QString &value) const
     return true;
 }
 
-QString ProjectWriter::quotedValue(const QString &value) const
+QString ProjectWriter::quotedValue(const QString &value)
 {
-    QString escapedValue = value;
-    escapedValue.replace("\\", "\\\\");
-    escapedValue.replace("\"", "\\\"");
+    if (value.contains('`') || value.contains('\n') || value.contains('\r'))
+    {
+        setError("A project string must not contain a backtick or line break.");
+        return QString();
+    }
 
-    return QString("\"%1\"").arg(escapedValue);
+    return QString("`%1`").arg(value);
 }
 
 void ProjectWriter::setError(const QString &message)

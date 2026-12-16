@@ -25,7 +25,7 @@ private:
 
     bool appendComments(QString &text, const QStringList &comments);
     bool isValidIdentifier(const QString &value) const;
-    QString quotedValue(const QString &value) const;
+    QString quotedValue(const QString &value);
 
     void setError(const QString &message);
 
