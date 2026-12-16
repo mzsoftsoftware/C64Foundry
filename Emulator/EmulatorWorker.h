@@ -59,6 +59,7 @@ signals:
     void ioDeviceEventsChanged(EmulatorIODeviceEventList events);
     void ioDeviceRequestDone(QSharedPointer<C64IODeviceResponse> response);
     void ioDeviceConfigurationsChanged();
+    void foundryControlStatusChanged(quint8 status);
 
     // IEC events
     void iecSystemEventsChanged(QList<QSharedPointer<IECSystemEvent>> events);
@@ -85,11 +86,13 @@ private:
     void processNextRequest(bool& bRestartTiming);
 
     EmulatorResponse::Result processRequest(const EmulatorRequest* ptrRequest, bool& bRestartTiming);
-    C64IODeviceResponse::Result processIODeviceRequest(const C64IODeviceRequest* ptrRequest, C64IODeviceResponse& response);
+    C64IODeviceResponse::Result processIODeviceRequest(const C64IODeviceRequest* ptrRequest, C64IODeviceResponse& response);    
     IECResponse::Result processIECRequest(const IECRequest* ptrRequest, IECResponse& response);
 
     quint64 targetCyclesPerSecond() const;
     void synchronizeSpeed();
+
+    void forwardFoundryControlStatusChanges();
 
     void forwardIODeviceEvents();
     void forwardIECEvents();

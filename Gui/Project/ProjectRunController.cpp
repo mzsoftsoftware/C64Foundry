@@ -14,6 +14,8 @@
 #include "Emulator/EmulatorController.h"
 #include "Emulator/EmulatorResponse.h"
 
+#include "C64/IO/FoundryControl.h"
+
 #include "C64/IEC/IECDeviceConfiguration.h"
 #include "C64/IEC/IECDeviceRequest.h"
 #include "C64/IEC/IECFoundryDriveConfiguration.h"
@@ -29,7 +31,6 @@
 #include "Project/ProjectRun.h"
 
 #include "Storage/PRG/C64PRGFile.h"
-
 
 
 ProjectRunController::ProjectRunController(
@@ -54,6 +55,12 @@ ProjectRunController::ProjectRunController(
     connect(m_ptrRunKeyTimer, &QTimer::timeout,
             this, &ProjectRunController::onRunKeyPressTimeout);
 
+    m_ptrWaitTimer = new QTimer(this);
+    m_ptrWaitTimer->setSingleShot(true);
+
+    connect(m_ptrWaitTimer, &QTimer::timeout,
+            this, &ProjectRunController::onWaitTimeout);
+
     if (m_ptrOutputTabWidget != nullptr)
     {
         m_ptrRunOutput = new QPlainTextEdit(m_ptrOutputTabWidget);
@@ -73,6 +80,9 @@ ProjectRunController::ProjectRunController(
 
         connect(m_ptrEmulatorController, &EmulatorController::iecRequestDone,
                 this, &ProjectRunController::onIECRequestDone);
+
+        connect(m_ptrEmulatorController, &EmulatorController::foundryControlStatusChanged,
+                this, &ProjectRunController::onFoundryControlStatusChanged);
     }
 
     if (m_ptrProjectExplorer != nullptr)
@@ -81,7 +91,6 @@ ProjectRunController::ProjectRunController(
                 this, &ProjectRunController::run);
     }
 }
-
 
 void ProjectRunController::run(const QString &requestedRunName)
 {
@@ -367,6 +376,9 @@ void ProjectRunController::advanceRun()
 
     const ProjectRunStep &step = m_steps.at(m_currentStepIndex);
 
+    if (step.type() != ProjectRunStepType::Type && step.type() != ProjectRunStepType::WaitFor)
+        m_bStatusSequenceActive = false;
+
     QString stepDescription;
 
     switch (step.type())
@@ -388,16 +400,29 @@ void ProjectRunController::advanceRun()
         break;
 
     case ProjectRunStepType::ExtractDisk:
-        stepDescription = tr("EXTRACT_DISK %1 %2")
-                              .arg(step.value(), step.fileName());
+        stepDescription = tr("EXTRACT_DISK %1 %2").arg(step.value(), step.fileName());
         break;
 
     case ProjectRunStepType::LoadPRG:
         stepDescription = tr("LOAD_PRG %1").arg(step.value());
         break;
 
-    case ProjectRunStepType::Run:
-        stepDescription = tr("RUN");
+    case ProjectRunStepType::Type:
+        stepDescription = tr("TYPE %1").arg(step.value());
+
+        if (step.enter())
+            stepDescription.append(" ENTER");
+
+        break;
+
+    case ProjectRunStepType::WaitFor:
+        stepDescription = tr("WAIT FOR %1 TIMEOUT %2")
+                              .arg(step.value())
+                              .arg(step.timeoutSeconds());
+        break;
+
+    case ProjectRunStepType::Pause:
+        stepDescription = tr("PAUSE");
         break;
 
     default:
@@ -443,8 +468,7 @@ void ProjectRunController::advanceRun()
             return;
         }
 
-        const QString diskPath =
-            m_ptrProject->buildOutputPath(projectDisk->output());
+        const QString diskPath = m_ptrProject->buildOutputPath(projectDisk->output());
 
         m_pendingOperation = PendingOperation::LoadDisk;
         m_pendingIECRequestId = m_ptrEmulatorController->request(
@@ -531,14 +555,47 @@ void ProjectRunController::advanceRun()
         return;
     }
 
-    case ProjectRunStepType::Run:
-        m_runKeys.clear();
-        m_runKeys.append(C64Key::KeyR);
-        m_runKeys.append(C64Key::KeyU);
-        m_runKeys.append(C64Key::KeyN);
-        m_runKeys.append(C64Key::Return);
-        m_runKeyIndex = 0;
-        requestRunKeyPress();
+    case ProjectRunStepType::Type:
+    {
+        if (m_emulatorState != Emulator::State::Running)
+        {
+            failRun(tr("The emulator must be running for TYPE."));
+            return;
+        }
+
+        m_statusChanges.clear();
+        m_bStatusSequenceActive = true;
+
+        if (!buildTypeEvents(step.value(), step.enter(), m_typeEvents))
+        {
+            failRun(tr("The TYPE operation contains an unsupported character."));
+            return;
+        }
+
+        m_typeEventIndex = 0;
+        requestTypeEvent();
+        return;
+    }
+
+    case ProjectRunStepType::WaitFor:
+        startWaitForStatus(step);
+        return;
+
+    case ProjectRunStepType::Pause:
+        if (m_emulatorState == Emulator::State::Running)
+        {
+            requestPause(true, PendingOperation::PauseAtEnd);
+        }
+        else if (m_emulatorState == Emulator::State::Paused)
+        {
+            ++m_currentStepIndex;
+            advanceRun();
+        }
+        else
+        {
+            failRun(tr("The emulator is not available for PAUSE."));
+        }
+
         return;
 
     default:
@@ -628,9 +685,10 @@ void ProjectRunController::requestRunKeyRelease()
 void ProjectRunController::onEmulatorStateChanged(Emulator::State state)
 {
     m_emulatorState = state;
+
+    if (m_bRunActive && state == Emulator::State::PoweredOff)
+        failRun(tr("The emulator was switched off while executing '%1'.").arg(m_runName));
 }
-
-
 
 void ProjectRunController::onEmulatorRequestDone(QSharedPointer<EmulatorResponse> response)
 {
@@ -739,6 +797,22 @@ void ProjectRunController::onEmulatorRequestDone(QSharedPointer<EmulatorResponse
 
         return;
 
+    case PendingOperation::TypeEvent:
+        if (m_ptrRunKeyTimer == nullptr)
+        {
+            failRun(tr("The TYPE keyboard timer is not available."));
+            return;
+        }
+
+        m_pendingOperation = PendingOperation::TypeEventDelay;
+        m_ptrRunKeyTimer->start(50);
+        return;
+
+    case PendingOperation::PauseAtEnd:
+        ++m_currentStepIndex;
+        advanceRun();
+        return;
+
     default:
         failRun(tr("The emulator returned an unexpected response while executing '%1'.").arg(m_runName));
         return;
@@ -803,6 +877,9 @@ void ProjectRunController::finishRun()
     if (m_ptrRunKeyTimer != nullptr)
         m_ptrRunKeyTimer->stop();
 
+    if (m_ptrWaitTimer != nullptr)
+        m_ptrWaitTimer->stop();
+
     m_bRunActive = false;
     m_pendingRequestId = 0;
     m_pendingIECRequestId = 0;
@@ -815,10 +892,18 @@ void ProjectRunController::finishRun()
     m_runKeys.clear();
     m_runKeyIndex = 0;
 
+    m_typeEvents.clear();
+    m_typeEventIndex = 0;
+
+    m_statusChanges.clear();
+    m_waitExpectedStatus = FoundryControl::StatusReady;
+    m_waitExpectedStatusName.clear();
+    m_waitTimeoutSeconds = 0;
+    m_bStatusSequenceActive = false;
+
     m_runName.clear();
     m_bResumeAfterLoad = false;
 }
-
 
 void ProjectRunController::failRun(const QString &message)
 {
@@ -829,6 +914,9 @@ void ProjectRunController::failRun(const QString &message)
     if (m_ptrRunKeyTimer != nullptr)
         m_ptrRunKeyTimer->stop();
 
+    if (m_ptrWaitTimer != nullptr)
+        m_ptrWaitTimer->stop();
+
     m_bRunActive = false;
     m_pendingRequestId = 0;
     m_pendingIECRequestId = 0;
@@ -841,6 +929,15 @@ void ProjectRunController::failRun(const QString &message)
     m_runKeys.clear();
     m_runKeyIndex = 0;
 
+    m_typeEvents.clear();
+    m_typeEventIndex = 0;
+
+    m_statusChanges.clear();
+    m_waitExpectedStatus = FoundryControl::StatusReady;
+    m_waitExpectedStatusName.clear();
+    m_waitTimeoutSeconds = 0;
+    m_bStatusSequenceActive = false;
+
     m_runName.clear();
     m_bResumeAfterLoad = false;
 
@@ -849,7 +946,6 @@ void ProjectRunController::failRun(const QString &message)
         tr("Run Error"),
         message);
 }
-
 
 void ProjectRunController::onRunKeyPressTimeout()
 {
@@ -864,9 +960,28 @@ void ProjectRunController::onRunKeyPressTimeout()
         return;
     }
 
+    if (m_pendingOperation == PendingOperation::TypeEventDelay)
+    {
+        m_pendingOperation = PendingOperation::None;
+        ++m_typeEventIndex;
+
+        if (m_typeEventIndex < m_typeEvents.size())
+        {
+            requestTypeEvent();
+        }
+        else
+        {
+            m_typeEvents.clear();
+            m_typeEventIndex = 0;
+            ++m_currentStepIndex;
+            advanceRun();
+        }
+
+        return;
+    }
+
     requestRunKeyRelease();
 }
-
 
 void ProjectRunController::appendLog(const QString &message)
 {
@@ -1004,4 +1119,240 @@ bool ProjectRunController::extractDiskFile(const ProjectRunStep &step, QString &
                   .arg(fileData.size()));
 
     return true;
+}
+
+void ProjectRunController::appendTypeKeyEvents(QList<InputEvent> &events, C64Key key) const
+{
+    events.append(InputEvent{InputEventType::KeyPress, key});
+    events.append(InputEvent{InputEventType::KeyRelease, key});
+}
+
+bool ProjectRunController::buildTypeEvents(const QString &text, bool enter, QList<InputEvent> &events) const
+{
+    events.clear();
+
+    for (int i = 0; i < text.size(); ++i)
+    {
+        const QChar character = text.at(i);
+        C64Key key = C64Key::Space;
+        bool keyAvailable = true;
+
+        switch (character.unicode())
+        {
+        case 'A': key = C64Key::KeyA; break;
+        case 'B': key = C64Key::KeyB; break;
+        case 'C': key = C64Key::KeyC; break;
+        case 'D': key = C64Key::KeyD; break;
+        case 'E': key = C64Key::KeyE; break;
+        case 'F': key = C64Key::KeyF; break;
+        case 'G': key = C64Key::KeyG; break;
+        case 'H': key = C64Key::KeyH; break;
+        case 'I': key = C64Key::KeyI; break;
+        case 'J': key = C64Key::KeyJ; break;
+        case 'K': key = C64Key::KeyK; break;
+        case 'L': key = C64Key::KeyL; break;
+        case 'M': key = C64Key::KeyM; break;
+        case 'N': key = C64Key::KeyN; break;
+        case 'O': key = C64Key::KeyO; break;
+        case 'P': key = C64Key::KeyP; break;
+        case 'Q': key = C64Key::KeyQ; break;
+        case 'R': key = C64Key::KeyR; break;
+        case 'S': key = C64Key::KeyS; break;
+        case 'T': key = C64Key::KeyT; break;
+        case 'U': key = C64Key::KeyU; break;
+        case 'V': key = C64Key::KeyV; break;
+        case 'W': key = C64Key::KeyW; break;
+        case 'X': key = C64Key::KeyX; break;
+        case 'Y': key = C64Key::KeyY; break;
+        case 'Z': key = C64Key::KeyZ; break;
+
+        case '0': key = C64Key::Key0; break;
+        case '1': key = C64Key::Key1; break;
+        case '2': key = C64Key::Key2; break;
+        case '3': key = C64Key::Key3; break;
+        case '4': key = C64Key::Key4; break;
+        case '5': key = C64Key::Key5; break;
+        case '6': key = C64Key::Key6; break;
+        case '7': key = C64Key::Key7; break;
+        case '8': key = C64Key::Key8; break;
+        case '9': key = C64Key::Key9; break;
+
+        case ' ': key = C64Key::Space; break;
+        case ':': key = C64Key::Colon; break;
+        case '@': key = C64Key::At; break;
+        case ',': key = C64Key::Comma; break;
+        case '.': key = C64Key::Period; break;
+
+        case '"':
+            events.append(InputEvent{InputEventType::KeyPress, C64Key::LeftShift});
+            events.append(InputEvent{InputEventType::KeyPress, C64Key::Key2});
+            events.append(InputEvent{InputEventType::KeyRelease, C64Key::Key2});
+            events.append(InputEvent{InputEventType::KeyRelease, C64Key::LeftShift});
+            keyAvailable = false;
+            break;
+
+        default:
+            return false;
+        }
+
+        if (keyAvailable)
+            appendTypeKeyEvents(events, key);
+    }
+
+    if (enter)
+        appendTypeKeyEvents(events, C64Key::Return);
+
+    return !events.isEmpty();
+}
+
+void ProjectRunController::requestTypeEvent()
+{
+    if (!m_bRunActive ||
+        m_typeEventIndex < 0 ||
+        m_typeEventIndex >= m_typeEvents.size())
+    {
+        failRun(tr("The TYPE keyboard sequence is invalid."));
+        return;
+    }
+
+    const InputEvent event = m_typeEvents.at(m_typeEventIndex);
+
+    submitEmulatorRequest(
+        new EmulatorRequestInput(event),
+        PendingOperation::TypeEvent);
+}
+
+void ProjectRunController::startWaitForStatus(const ProjectRunStep &step)
+{
+    if (step.timeoutSeconds() <= 0 || step.timeoutSeconds() > 2147483)
+    {
+        failRun(tr("The WAIT timeout is outside the supported range."));
+        return;
+    }
+
+    const C64Configuration *activeConfiguration =
+        m_ptrConfigurationManager != nullptr
+            ? m_ptrConfigurationManager->activeConfiguration()
+            : nullptr;
+
+    if (activeConfiguration == nullptr)
+    {
+        failRun(tr("The active C64 configuration is not available."));
+        return;
+    }
+
+    bool foundryControlEnabled = false;
+
+    for (int i = 0; i < activeConfiguration->ioDevices.size(); ++i)
+    {
+        const QSharedPointer<C64IODeviceConfiguration> &configuration =
+            activeConfiguration->ioDevices.at(i);
+
+        if (!configuration.isNull() &&
+            configuration->type() == C64IODeviceType::FoundryControl &&
+            configuration->enabled())
+        {
+            foundryControlEnabled = true;
+            break;
+        }
+    }
+
+    if (!foundryControlEnabled)
+    {
+        failRun(tr("FoundryControl must be enabled to use WAIT FOR."));
+        return;
+    }
+
+    if (!m_bStatusSequenceActive)
+    {
+        m_statusChanges.clear();
+        m_bStatusSequenceActive = true;
+    }
+
+    m_waitExpectedStatusName = step.value();
+    m_waitTimeoutSeconds = step.timeoutSeconds();
+
+    if (step.value() == "READY")
+        m_waitExpectedStatus = FoundryControl::StatusReady;
+    else if (step.value() == "RUNNING")
+        m_waitExpectedStatus = FoundryControl::StatusRunning;
+    else if (step.value() == "DONE")
+        m_waitExpectedStatus = FoundryControl::StatusDone;
+    else if (step.value() == "ERROR")
+        m_waitExpectedStatus = FoundryControl::StatusError;
+    else
+    {
+        failRun(tr("The WAIT FOR status '%1' is invalid.").arg(step.value()));
+        return;
+    }
+
+    if (m_ptrWaitTimer == nullptr)
+    {
+        failRun(tr("The WAIT timer is not available."));
+        return;
+    }
+
+    m_pendingOperation = PendingOperation::WaitForStatus;
+
+    if (!m_statusChanges.isEmpty())
+    {
+        const quint8 status = m_statusChanges.dequeue();
+        processWaitStatus(status);
+        return;
+    }
+
+    m_ptrWaitTimer->start(m_waitTimeoutSeconds * 1000);
+}
+
+void ProjectRunController::processWaitStatus(quint8 status)
+{
+    if (!m_bRunActive || m_pendingOperation != PendingOperation::WaitForStatus)
+        return;
+
+    if (m_ptrWaitTimer != nullptr)
+        m_ptrWaitTimer->stop();
+
+    m_pendingOperation = PendingOperation::None;
+
+    if (status != m_waitExpectedStatus)
+    {
+        failRun(
+            tr("WAIT FOR %1 received unexpected FoundryControl status %2.")
+                .arg(m_waitExpectedStatusName)
+                .arg(status));
+        return;
+    }
+
+    appendLog(tr("FoundryControl status: %1.")
+                  .arg(m_waitExpectedStatusName));
+
+    ++m_currentStepIndex;
+    advanceRun();
+}
+
+void ProjectRunController::onFoundryControlStatusChanged(quint8 status)
+{
+    if (!m_bRunActive)
+        return;
+
+    m_statusChanges.enqueue(status);
+
+    if (m_pendingOperation == PendingOperation::WaitForStatus && !m_statusChanges.isEmpty())
+    {
+        const quint8 nextStatus = m_statusChanges.dequeue();
+        processWaitStatus(nextStatus);
+    }
+}
+
+void ProjectRunController::onWaitTimeout()
+{
+    if (!m_bRunActive || m_pendingOperation != PendingOperation::WaitForStatus)
+        return;
+
+    m_pendingOperation = PendingOperation::None;
+
+    failRun(
+        tr("WAIT FOR %1 timed out after %2 seconds.")
+            .arg(m_waitExpectedStatusName)
+            .arg(m_waitTimeoutSeconds));
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QQueue>
 #include <QtGlobal>
 
 #include "C64IODevice.h"
@@ -27,7 +28,8 @@ public:
     static constexpr quint8 SpeedWarp = 0x0F;
 
     static constexpr quint8 StatusReady = 0x00;
-    static constexpr quint8 StatusBusy = 0x01;
+    static constexpr quint8 StatusRunning = 0x01;
+    static constexpr quint8 StatusBusy = StatusRunning;
     static constexpr quint8 StatusDone = 0x02;
     static constexpr quint8 StatusError = 0x03;
 
@@ -51,11 +53,14 @@ public:
     quint8 speedRegister() const;
     void setSpeedRegister(quint8 speed);
 
+    QList<quint8> takeStatusChanges();
+
 private:
     void resetCommandState();
 
 private:
     QList<quint16> m_ioAddresses;
+    QQueue<quint8> m_statusChanges;
 
     quint8 m_speedRegister = SpeedNormal;
     quint8 m_commandRegister = 0;

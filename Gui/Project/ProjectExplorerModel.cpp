@@ -214,8 +214,22 @@ void ProjectExplorerModel::setProject(const Project *project, const QString &pro
                         stepText = QString("LOAD_PRG %1").arg(step.value());
                         break;
 
-                    case ProjectRunStepType::Run:
-                        stepText = QStringLiteral("RUN");
+                    case ProjectRunStepType::Type:
+                        stepText = QString("TYPE `%1`").arg(step.value());
+
+                        if (step.enter())
+                            stepText.append(" ENTER");
+
+                        break;
+
+                    case ProjectRunStepType::WaitFor:
+                        stepText = QString("WAIT FOR %1 TIMEOUT %2")
+                                       .arg(step.value())
+                                       .arg(step.timeoutSeconds());
+                        break;
+
+                    case ProjectRunStepType::Pause:
+                        stepText = QStringLiteral("PAUSE");
                         break;
                     }
 

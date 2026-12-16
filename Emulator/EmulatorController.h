@@ -67,6 +67,7 @@ signals:
     // IO events
     void ioDeviceEventsChanged(EmulatorIODeviceEventList events);
     void ioDeviceConfigurationsChanged();
+    void foundryControlStatusChanged(quint8 status);
 
     // IEC events
     void iecSystemEventsChanged(IECSystemEventList events);

@@ -245,7 +245,7 @@ bool ProjectParser::tokenize(const QString &text)
             continue;
         }
 
-        if (character == '"')
+        if (character == '`')
         {
             token.type = TokenType::String;
             ++position;
@@ -257,7 +257,7 @@ bool ProjectParser::tokenize(const QString &text)
             {
                 character = text.at(position);
 
-                if (character == '"')
+                if (character == '`')
                 {
                     ++position;
                     ++column;
@@ -267,22 +267,8 @@ bool ProjectParser::tokenize(const QString &text)
 
                 if (character == '\n' || character == '\r')
                 {
-                    setError("A quoted string cannot contain a line break.", token);
+                    setError("A backtick string cannot contain a line break.", token);
                     return false;
-                }
-
-                if (character == '\\')
-                {
-                    ++position;
-                    ++column;
-
-                    if (position >= text.size())
-                    {
-                        setError("Unexpected end of file in quoted string.", token);
-                        return false;
-                    }
-
-                    character = text.at(position);
                 }
 
                 token.value.append(character);
@@ -292,7 +278,7 @@ bool ProjectParser::tokenize(const QString &text)
 
             if (!closed)
             {
-                setError("Unterminated quoted string.", token);
+                setError("Unterminated backtick string.", token);
                 return false;
             }
 
@@ -306,10 +292,8 @@ bool ProjectParser::tokenize(const QString &text)
         {
             character = text.at(position);
 
-            if (character.isSpace() || character == '(' || character == ')' || character == '"' || character == '#')
-            {
+            if (character.isSpace() || character == '(' || character == ')' || character == '`' || character == '"' || character == '#')
                 break;
-            }
 
             token.value.append(character);
             ++position;
@@ -337,7 +321,6 @@ bool ProjectParser::tokenize(const QString &text)
 
     return true;
 }
-
 
 bool ProjectParser::parseProject(Project &project)
 {
@@ -1116,13 +1099,9 @@ bool ProjectParser::parseRun(Project &project)
             ++m_position;
 
             if (resetType == "HARD")
-            {
                 run.addStep(ProjectRunStep(ProjectRunStepType::ResetHard));
-            }
             else if (resetType == "SOFT")
-            {
                 run.addStep(ProjectRunStep(ProjectRunStepType::ResetSoft));
-            }
             else
             {
                 setError("Expected HARD or SOFT after RESET.", resetToken);
@@ -1172,10 +1151,7 @@ bool ProjectParser::parseRun(Project &project)
                 return false;
             }
 
-            run.addStep(ProjectRunStep(
-                ProjectRunStepType::LoadDisk,
-                diskName,
-                static_cast<quint8>(deviceNumber)));
+            run.addStep(ProjectRunStep(ProjectRunStepType::LoadDisk, diskName, static_cast<quint8>(deviceNumber)));
         }
         else if (stepName == "EJECT")
         {
@@ -1198,10 +1174,7 @@ bool ProjectParser::parseRun(Project &project)
                 return false;
             }
 
-            run.addStep(ProjectRunStep(
-                ProjectRunStepType::EjectDisk,
-                QString(),
-                static_cast<quint8>(deviceNumber)));
+            run.addStep(ProjectRunStep(ProjectRunStepType::EjectDisk, QString(), static_cast<quint8>(deviceNumber)));
         }
         else if (stepName == "EXTRACT_DISK")
         {
@@ -1229,7 +1202,7 @@ bool ProjectParser::parseRun(Project &project)
 
             if (currentToken().type != TokenType::String)
             {
-                setError("Expected a quoted filename after the EXTRACT_DISK Disk name.", currentToken());
+                setError("Expected a backtick filename after the EXTRACT_DISK Disk name.", currentToken());
                 return false;
             }
 
@@ -1245,7 +1218,7 @@ bool ProjectParser::parseRun(Project &project)
 
             if (currentToken().type != TokenType::String)
             {
-                setError("Expected a quoted destination path after the EXTRACT_DISK filename.", currentToken());
+                setError("Expected a backtick destination path after the EXTRACT_DISK filename.", currentToken());
                 return false;
             }
 
@@ -1259,12 +1232,7 @@ bool ProjectParser::parseRun(Project &project)
                 return false;
             }
 
-            run.addStep(ProjectRunStep(
-                ProjectRunStepType::ExtractDisk,
-                diskName,
-                0,
-                fileName,
-                path));
+            run.addStep(ProjectRunStep(ProjectRunStepType::ExtractDisk, diskName, 0, fileName, path));
         }
         else if (stepName == "LOAD_PRG")
         {
@@ -1292,9 +1260,103 @@ bool ProjectParser::parseRun(Project &project)
 
             run.addStep(ProjectRunStep(ProjectRunStepType::LoadPRG, executableName));
         }
-        else if (stepName == "RUN")
+        else if (stepName == "TYPE")
         {
-            run.addStep(ProjectRunStep(ProjectRunStepType::Run));
+            if (currentToken().type != TokenType::String)
+            {
+                setError("Expected a backtick string after TYPE.", currentToken());
+                return false;
+            }
+
+            QString typeText;
+
+            if (!readValue(typeText) || typeText.isEmpty())
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The TYPE text must not be empty.", currentToken());
+
+                return false;
+            }
+
+            for (int i = 0; i < typeText.size(); ++i)
+            {
+                const QChar character = typeText.at(i);
+
+                const bool validCharacter =
+                    (character >= QLatin1Char('A') && character <= QLatin1Char('Z')) ||
+                    (character >= QLatin1Char('0') && character <= QLatin1Char('9')) ||
+                    character == QLatin1Char(' ') ||
+                    character == QLatin1Char(':') ||
+                    character == QLatin1Char('@') ||
+                    character == QLatin1Char('"') ||
+                    character == QLatin1Char(',') ||
+                    character == QLatin1Char('.');
+
+                if (!validCharacter)
+                {
+                    setError("TYPE supports only A-Z, 0-9, space, colon, @, double quote, comma and period.", stepToken);
+                    return false;
+                }
+            }
+
+            bool enter = false;
+
+            if (currentToken().type == TokenType::Identifier && currentToken().value == "ENTER")
+            {
+                enter = true;
+                ++m_position;
+            }
+
+            run.addStep(ProjectRunStep(ProjectRunStepType::Type, typeText, 0, QString(), QString(), enter));
+        }
+        else if (stepName == "WAIT")
+        {
+            if (!expectIdentifier("FOR"))
+                return false;
+
+            if (currentToken().type != TokenType::Identifier)
+            {
+                setError("Expected READY, RUNNING, DONE or ERROR after WAIT FOR.", currentToken());
+                return false;
+            }
+
+            const QString expectedStatus = currentToken().value;
+            const Token statusToken = currentToken();
+            ++m_position;
+
+            if (expectedStatus != "READY" && expectedStatus != "RUNNING" && expectedStatus != "DONE" && expectedStatus != "ERROR")
+            {
+                setError("WAIT FOR supports READY, RUNNING, DONE or ERROR.", statusToken);
+                return false;
+            }
+
+            if (!expectIdentifier("TIMEOUT"))
+                return false;
+
+            QString timeoutText;
+
+            if (!readValue(timeoutText))
+            {
+                if (m_errorMessage.isEmpty())
+                    setError("The WAIT timeout in seconds is missing.", currentToken());
+
+                return false;
+            }
+
+            bool conversionOk = false;
+            const int timeoutSeconds = timeoutText.toInt(&conversionOk, 10);
+
+            if (!conversionOk || timeoutSeconds <= 0)
+            {
+                setError("The WAIT timeout must be a positive number of seconds.", stepToken);
+                return false;
+            }
+
+            run.addStep(ProjectRunStep(ProjectRunStepType::WaitFor, expectedStatus, 0, QString(), QString(), false, timeoutSeconds));
+        }
+        else if (stepName == "PAUSE")
+        {
+            run.addStep(ProjectRunStep(ProjectRunStepType::Pause));
         }
         else
         {

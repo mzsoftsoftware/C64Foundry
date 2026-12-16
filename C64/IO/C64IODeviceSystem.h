@@ -34,6 +34,7 @@ public:
     C64IODeviceResponse::Result setEnabled(Emulator::IODevice device, bool enabled);
 
     C64IODeviceResponse::Result processRequest(const C64IODeviceRequest& request, C64IODeviceResponse& response);
+    QList<quint8> takeFoundryControlStatusChanges();
 
 private:
     C64IODevice* device(Emulator::IODevice device) const;

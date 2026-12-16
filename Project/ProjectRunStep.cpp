@@ -1,12 +1,14 @@
 #include "ProjectRunStep.h"
 
 
-ProjectRunStep::ProjectRunStep(ProjectRunStepType type, const QString &value, quint8 deviceNumber, const QString &fileName, const QString &path)
+ProjectRunStep::ProjectRunStep(ProjectRunStepType type, const QString &value, quint8 deviceNumber, const QString &fileName, const QString &path, bool enter, int timeoutSeconds)
     : m_type(type)
     , m_value(value)
     , m_deviceNumber(deviceNumber)
     , m_fileName(fileName)
     , m_path(path)
+    , m_enter(enter)
+    , m_timeoutSeconds(timeoutSeconds)
 {
 }
 
@@ -35,6 +37,16 @@ const QString &ProjectRunStep::path() const
     return m_path;
 }
 
+bool ProjectRunStep::enter() const
+{
+    return m_enter;
+}
+
+int ProjectRunStep::timeoutSeconds() const
+{
+    return m_timeoutSeconds;
+}
+
 void ProjectRunStep::setValue(const QString &value)
 {
     m_value = value;
@@ -53,4 +65,14 @@ void ProjectRunStep::setFileName(const QString &fileName)
 void ProjectRunStep::setPath(const QString &path)
 {
     m_path = path;
+}
+
+void ProjectRunStep::setEnter(bool enter)
+{
+    m_enter = enter;
+}
+
+void ProjectRunStep::setTimeoutSeconds(int timeoutSeconds)
+{
+    m_timeoutSeconds = timeoutSeconds;
 }

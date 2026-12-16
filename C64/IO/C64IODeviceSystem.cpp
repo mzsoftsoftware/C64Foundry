@@ -351,3 +351,11 @@ C64IODeviceResponse::Result C64IODeviceSystem::setConfiguration(
 
     return C64IODeviceResponse::Result::Success;
 }
+
+QList<quint8> C64IODeviceSystem::takeFoundryControlStatusChanges()
+{
+    if (m_ptrFoundryControl == nullptr)
+        return QList<quint8>();
+
+    return m_ptrFoundryControl->takeStatusChanges();
+}

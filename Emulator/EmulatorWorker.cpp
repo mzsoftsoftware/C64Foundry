@@ -99,11 +99,9 @@ void EmulatorWorker::run()
 
     while (!m_bShutdown)
     {
-        // Bei ausgeschalteter oder pausierter Maschine auf Requests warten.
         if (m_state != Emulator::State::Running)
             waitForRequests();
 
-        // Pro Schleifendurchlauf maximal einen Request ausführen.
         bool bRestartTiming = false;
         processNextRequest(bRestartTiming);
 
@@ -116,7 +114,6 @@ void EmulatorWorker::run()
             statisticsTimer.restart();
         }
 
-        // Ein Scheduler-Batch pro Schleifendurchlauf.
         if (m_state != Emulator::State::Running)
             continue;
 
@@ -125,6 +122,7 @@ void EmulatorWorker::run()
         m_totalCycles += cyclesPerBatch;
         m_measuredCycles += cyclesPerBatch;
 
+        forwardFoundryControlStatusChanges();
         forwardIODeviceEvents();
         forwardIECEvents();
 
@@ -151,7 +149,6 @@ void EmulatorWorker::run()
         }
     }
 
-    // Der Worker beendet die Maschine genau einmal.
     m_ptrMachine->powerOff();
 
     if (m_state != Emulator::State::PoweredOff)
@@ -162,7 +159,6 @@ void EmulatorWorker::run()
 
     qDebug() << "EmulatorWorker: run() finished";
 }
-
 
 void EmulatorWorker::request(EmulatorRequest* ptrRequest)
 {
@@ -730,4 +726,16 @@ C64IODeviceResponse::Result EmulatorWorker::processIODeviceRequest(
         return C64IODeviceResponse::Result::InvalidParameter;
 
     return m_ptrIODeviceSystem->processRequest(*ptrRequest, response);
+}
+
+void EmulatorWorker::forwardFoundryControlStatusChanges()
+{
+    if (m_ptrIODeviceSystem == nullptr)
+        return;
+
+    const QList<quint8> statusChanges =
+        m_ptrIODeviceSystem->takeFoundryControlStatusChanges();
+
+    for (int i = 0; i < statusChanges.size(); ++i)
+        emit foundryControlStatusChanged(statusChanges.at(i));
 }

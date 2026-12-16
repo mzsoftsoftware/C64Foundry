@@ -47,14 +47,13 @@ bool ProjectWriter::writeFile(const QString &fileName, const Project &project)
     return true;
 }
 
-
 QString ProjectWriter::writeText(const Project &project)
 {
     m_errorMessage.clear();
 
     QString text;
 
-    if (!writeProject(text, project))
+    if (!writeProject(text, project) || !m_errorMessage.isEmpty())
         return QString();
 
     QStringList definedSources;
@@ -70,7 +69,7 @@ QString ProjectWriter::writeText(const Project &project)
 
         if (declaration.type() == ProjectDeclarationType::Source)
         {
-            if (!writeSource(text, project, declaration.name()))
+            if (!writeSource(text, project, declaration.name()) || !m_errorMessage.isEmpty())
                 return QString();
 
             definedSources.append(declaration.name());
@@ -78,7 +77,7 @@ QString ProjectWriter::writeText(const Project &project)
         }
         else if (declaration.type() == ProjectDeclarationType::Executable)
         {
-            if (!writeExecutable(text, project, declaration.name(), definedSources))
+            if (!writeExecutable(text, project, declaration.name(), definedSources) || !m_errorMessage.isEmpty())
                 return QString();
 
             definedExecutables.append(declaration.name());
@@ -86,14 +85,14 @@ QString ProjectWriter::writeText(const Project &project)
         }
         else if (declaration.type() == ProjectDeclarationType::Disk)
         {
-            if (!writeDisk(text, project, declaration.name(), definedExecutables))
+            if (!writeDisk(text, project, declaration.name(), definedExecutables) || !m_errorMessage.isEmpty())
                 return QString();
 
             ++diskCount;
         }
         else if (declaration.type() == ProjectDeclarationType::Run)
         {
-            if (!writeRun(text, project, declaration.name()))
+            if (!writeRun(text, project, declaration.name()) || !m_errorMessage.isEmpty())
                 return QString();
 
             ++runCount;
@@ -550,19 +549,19 @@ bool ProjectWriter::writeRun(QString &text, const Project &project, const QStrin
                 step.path().isEmpty() ||
                 step.fileName().contains('/') ||
                 step.fileName().contains('\\') ||
-                step.fileName().contains('"') ||
-                step.path().contains('"') ||
                 step.fileName().contains('\n') ||
                 step.fileName().contains('\r') ||
                 step.path().contains('\n') ||
-                step.path().contains('\r'))
+                step.path().contains('\r') ||
+                step.fileName().contains('`') ||
+                step.path().contains('`'))
             {
                 setError(QString("Run configuration '%1' contains an invalid EXTRACT_DISK operation.").arg(name));
                 return false;
             }
 
-            text.append(QString("    EXTRACT_DISK %1 \"%2\" \"%3\"\n")
-                            .arg(step.value(), step.fileName(), step.path()));
+            text.append(QString("    EXTRACT_DISK %1 %2 %3\n")
+                            .arg(step.value(), quotedValue(step.fileName()), quotedValue(step.path())));
             break;
 
         case ProjectRunStepType::LoadPRG:
@@ -581,8 +580,65 @@ bool ProjectWriter::writeRun(QString &text, const Project &project, const QStrin
             text.append(QString("    LOAD_PRG %1\n").arg(step.value()));
             break;
 
-        case ProjectRunStepType::Run:
-            text.append("    RUN\n");
+        case ProjectRunStepType::Type:
+            if (step.value().isEmpty())
+            {
+                setError(QString("Run configuration '%1' contains an empty TYPE operation.").arg(name));
+                return false;
+            }
+
+            for (int characterIndex = 0; characterIndex < step.value().size(); ++characterIndex)
+            {
+                const QChar character = step.value().at(characterIndex);
+
+                const bool validCharacter =
+                    (character >= QLatin1Char('A') && character <= QLatin1Char('Z')) ||
+                    (character >= QLatin1Char('0') && character <= QLatin1Char('9')) ||
+                    character == QLatin1Char(' ') ||
+                    character == QLatin1Char(':') ||
+                    character == QLatin1Char('@') ||
+                    character == QLatin1Char('"') ||
+                    character == QLatin1Char(',') ||
+                    character == QLatin1Char('.');
+
+                if (!validCharacter)
+                {
+                    setError(QString("Run configuration '%1' contains an unsupported TYPE character.").arg(name));
+                    return false;
+                }
+            }
+
+            text.append(QString("    TYPE %1").arg(quotedValue(step.value())));
+
+            if (step.enter())
+                text.append(" ENTER");
+
+            text.append('\n');
+            break;
+
+        case ProjectRunStepType::WaitFor:
+            if (step.value() != "READY" &&
+                step.value() != "RUNNING" &&
+                step.value() != "DONE" &&
+                step.value() != "ERROR")
+            {
+                setError(QString("Run configuration '%1' contains an invalid WAIT FOR status.").arg(name));
+                return false;
+            }
+
+            if (step.timeoutSeconds() <= 0)
+            {
+                setError(QString("Run configuration '%1' contains an invalid WAIT timeout.").arg(name));
+                return false;
+            }
+
+            text.append(QString("    WAIT FOR %1 TIMEOUT %2\n")
+                            .arg(step.value())
+                            .arg(step.timeoutSeconds()));
+            break;
+
+        case ProjectRunStepType::Pause:
+            text.append("    PAUSE\n");
             break;
 
         default:

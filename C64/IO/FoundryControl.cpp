@@ -40,7 +40,6 @@ quint8 FoundryControl::read(const quint16 address)
     return 0xFF;
 }
 
-
 void FoundryControl::write(const quint16 address, const quint8 value)
 {
     switch (address)
@@ -55,6 +54,11 @@ void FoundryControl::write(const quint16 address, const quint8 value)
         return;
 
     case RegisterStatus:
+        if (m_statusRegister != value)
+        {
+            m_statusRegister = value;
+            m_statusChanges.enqueue(value);
+        }
         return;
 
     default:
@@ -70,7 +74,6 @@ void FoundryControl::write(const quint16 address, const quint8 value)
     if (address >= RegisterResult0 && address <= RegisterResult7)
         return;
 }
-
 
 void FoundryControl::initialize()
 {
@@ -88,6 +91,7 @@ void FoundryControl::resetCommandState()
 {
     m_commandRegister = 0;
     m_statusRegister = StatusReady;
+    m_statusChanges.clear();
 
     for (quint8 index = 0; index < ParameterCount; ++index)
         m_parameters[index] = 0;
@@ -106,4 +110,14 @@ void FoundryControl::setSpeedRegister(quint8 speed)
 {
     if (speed >= SpeedHalf && speed <= SpeedWarp)
         m_speedRegister = speed;
+}
+
+QList<quint8> FoundryControl::takeStatusChanges()
+{
+    QList<quint8> changes;
+
+    while (!m_statusChanges.isEmpty())
+        changes.append(m_statusChanges.dequeue());
+
+    return changes;
 }

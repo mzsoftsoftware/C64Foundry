@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QList>
 #include <QMap>
+#include <QQueue>
 #include <QSharedPointer>
 #include <QString>
 
@@ -39,6 +40,8 @@ private slots:
     void onEmulatorRequestDone(QSharedPointer<EmulatorResponse> response);
     void onIECRequestDone(QSharedPointer<IECResponse> response);
     void onRunKeyPressTimeout();
+    void onWaitTimeout();
+    void onFoundryControlStatusChanged(quint8 status);
 
 private:
     enum class PendingOperation
@@ -55,12 +58,17 @@ private:
         WaitAfterReset,
         RunKeyPress,
         RunKeyRelease,
+        TypeEvent,
+        TypeEventDelay,
+        WaitForStatus,
+        PauseAtEnd,
         LoadDisk,
         EjectDisk
     };
 
     bool findDriveConfiguration(quint8 deviceNumber, quint64 &deviceId) const;
     bool extractDiskFile(const ProjectRunStep &step, QString &errorMessage);
+    bool buildTypeEvents(const QString &text, bool enter, QList<InputEvent> &events) const;
 
     void appendLog(const QString &message);
     void advanceRun();
@@ -69,6 +77,10 @@ private:
     void requestPause(bool paused, PendingOperation operation);
     void requestRunKeyPress();
     void requestRunKeyRelease();
+    void requestTypeEvent();
+    void appendTypeKeyEvents(QList<InputEvent> &events, C64Key key) const;
+    void startWaitForStatus(const ProjectRunStep &step);
+    void processWaitStatus(quint8 status);
     void finishRun();
     void failRun(const QString &message);
 
@@ -81,6 +93,7 @@ private:
     QPlainTextEdit *m_ptrRunOutput = nullptr;
     QWidget *m_ptrDialogParent = nullptr;
     QTimer *m_ptrRunKeyTimer = nullptr;
+    QTimer *m_ptrWaitTimer = nullptr;
 
     Emulator::State m_emulatorState = Emulator::State::PoweredOff;
 
@@ -90,6 +103,15 @@ private:
 
     QList<C64Key> m_runKeys;
     int m_runKeyIndex = 0;
+
+    QList<InputEvent> m_typeEvents;
+    int m_typeEventIndex = 0;
+
+    QQueue<quint8> m_statusChanges;
+    quint8 m_waitExpectedStatus = 0;
+    QString m_waitExpectedStatusName;
+    int m_waitTimeoutSeconds = 0;
+    bool m_bStatusSequenceActive = false;
 
     QString m_runName;
     C64PRGFile m_currentProgram;

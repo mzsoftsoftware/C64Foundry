@@ -27,7 +27,6 @@ EmulatorController::EmulatorController(QObject* parent)
     m_ptrWorker = new EmulatorWorker();
     m_ptrThread = new EmulatorThread(m_ptrWorker, this);
 
-    // Request responses
     connect(m_ptrWorker, &EmulatorWorker::requestDone,
             this, &EmulatorController::requestDone,
             Qt::QueuedConnection);
@@ -36,7 +35,6 @@ EmulatorController::EmulatorController(QObject* parent)
             this, &EmulatorController::iecRequestDone,
             Qt::QueuedConnection);
 
-    // Emulator state
     connect(m_ptrWorker, &EmulatorWorker::stateChanged,
             this, &EmulatorController::stateChanged,
             Qt::QueuedConnection);
@@ -49,18 +47,22 @@ EmulatorController::EmulatorController(QObject* parent)
             this, &EmulatorController::statisticsChanged,
             Qt::QueuedConnection);
 
-    // IO events
     connect(m_ptrWorker, &EmulatorWorker::ioDeviceEventsChanged,
             this, &EmulatorController::ioDeviceEventsChanged,
             Qt::QueuedConnection);
+
     connect(m_ptrWorker, &EmulatorWorker::ioDeviceRequestDone,
             this, &EmulatorController::ioDeviceRequestDone,
             Qt::QueuedConnection);
+
     connect(m_ptrWorker, &EmulatorWorker::ioDeviceConfigurationsChanged,
             this, &EmulatorController::ioDeviceConfigurationsChanged,
             Qt::QueuedConnection);
 
-    // IEC events
+    connect(m_ptrWorker, &EmulatorWorker::foundryControlStatusChanged,
+            this, &EmulatorController::foundryControlStatusChanged,
+            Qt::QueuedConnection);
+
     connect(m_ptrWorker, &EmulatorWorker::iecSystemEventsChanged,
             this, &EmulatorController::iecSystemEventsChanged,
             Qt::QueuedConnection);
@@ -73,7 +75,6 @@ EmulatorController::EmulatorController(QObject* parent)
             this, &EmulatorController::videoFrameSourceReady,
             Qt::QueuedConnection);
 }
-
 
 EmulatorController::~EmulatorController()
 {
