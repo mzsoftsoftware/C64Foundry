@@ -228,8 +228,8 @@ void ProjectExplorerModel::setProject(const Project *project, const QString &pro
                                        .arg(step.timeoutSeconds());
                         break;
 
-                    case ProjectRunStepType::Pause:
-                        stepText = QStringLiteral("PAUSE");
+                    case ProjectRunStepType::Emulator:
+                        stepText = QString("EMULATOR %1").arg(step.value());
                         break;
                     }
 

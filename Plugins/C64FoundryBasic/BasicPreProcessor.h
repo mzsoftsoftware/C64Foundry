@@ -33,4 +33,5 @@ private:
     static void appendDiagnostic(BasicPreProcessorResult &result, const QString &message, const QString &filePath, int line, int column);
     static bool removeRemStatement(QString &line);
     static void applyReplacements(QString &line, const QList<ProjectReplacement> &replacements);
+    static bool findUnresolvedPlaceholder(const QString &line, int &searchPosition, QString &placeholder, int &column);
 };

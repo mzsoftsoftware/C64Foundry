@@ -33,6 +33,12 @@ public:
     static constexpr quint8 StatusDone = 0x02;
     static constexpr quint8 StatusError = 0x03;
 
+    static constexpr quint8 StatusUserEvent1 = 0x04;
+    static constexpr quint8 StatusUserEvent2 = 0x05;
+    static constexpr quint8 StatusUserEvent3 = 0x06;
+    static constexpr quint8 StatusUserEvent4 = 0x07;
+    static constexpr quint8 StatusUserEvent5 = 0x08;
+
     static constexpr quint8 ParameterCount = 5;
     static constexpr quint8 ResultCount = 8;
 

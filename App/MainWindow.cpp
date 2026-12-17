@@ -581,6 +581,7 @@ void MainWindow::onRecentProjectTriggered()
 }
 
 
+
 bool MainWindow::loadProject(const QString &projectPath)
 {
     Project loadedProject;
@@ -592,7 +593,21 @@ bool MainWindow::loadProject(const QString &projectPath)
             .arg(m_projectParser.errorLine())
             .arg(m_projectParser.errorColumn());
 
-        QMessageBox::critical(this, tr("Project Load Error"), errorText);
+        QMessageBox messageBox(
+            QMessageBox::Critical,
+            tr("Project Load Error"),
+            errorText,
+            QMessageBox::NoButton,
+            this);
+
+        QPushButton *editButton = messageBox.addButton(tr("Edit Project"), QMessageBox::AcceptRole);
+        messageBox.addButton(QMessageBox::Close);
+
+        messageBox.exec();
+
+        if (messageBox.clickedButton() == editButton)
+            m_ptrProjectEditorController->openProjectFileForEditing(projectPath);
+
         return false;
     }
 

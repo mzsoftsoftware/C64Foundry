@@ -14,7 +14,7 @@ enum class ProjectRunStepType
     LoadPRG,
     Type,
     WaitFor,
-    Pause
+    Emulator
 };
 
 

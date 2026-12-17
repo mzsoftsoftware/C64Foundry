@@ -625,13 +625,18 @@ bool ProjectWriter::writeRun(QString &text, const Project &project, const QStrin
             if (step.value() != "READY" &&
                 step.value() != "RUNNING" &&
                 step.value() != "DONE" &&
-                step.value() != "ERROR")
+                step.value() != "ERROR" &&
+                step.value() != "USER_EVENT_1" &&
+                step.value() != "USER_EVENT_2" &&
+                step.value() != "USER_EVENT_3" &&
+                step.value() != "USER_EVENT_4" &&
+                step.value() != "USER_EVENT_5")
             {
                 setError(QString("Run configuration '%1' contains an invalid WAIT FOR status.").arg(name));
                 return false;
             }
 
-            if (step.timeoutSeconds() <= 0)
+            if (step.timeoutSeconds() <= 0 || step.timeoutSeconds() > 1800)
             {
                 setError(QString("Run configuration '%1' contains an invalid WAIT timeout.").arg(name));
                 return false;
@@ -642,8 +647,25 @@ bool ProjectWriter::writeRun(QString &text, const Project &project, const QStrin
                             .arg(step.timeoutSeconds()));
             break;
 
-        case ProjectRunStepType::Pause:
-            text.append("    PAUSE\n");
+        case ProjectRunStepType::Emulator:
+            if (step.value() != "PAUSE" &&
+                step.value() != "RESUME" &&
+                step.value() != "SPEED HALF" &&
+                step.value() != "SPEED NORMAL" &&
+                step.value() != "SPEED 2X" &&
+                step.value() != "SPEED 3X" &&
+                step.value() != "SPEED 4X" &&
+                step.value() != "SPEED 5X" &&
+                step.value() != "SPEED 6X" &&
+                step.value() != "SPEED 7X" &&
+                step.value() != "SPEED 8X" &&
+                step.value() != "SPEED WARP")
+            {
+                setError(QString("Run configuration '%1' contains an invalid EMULATOR operation.").arg(name));
+                return false;
+            }
+
+            text.append(QString("    EMULATOR %1\n").arg(step.value()));
             break;
 
         default:

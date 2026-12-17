@@ -61,7 +61,7 @@ private:
         TypeEvent,
         TypeEventDelay,
         WaitForStatus,
-        PauseAtEnd,
+        EmulatorControl,
         LoadDisk,
         EjectDisk
     };

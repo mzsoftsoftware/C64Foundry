@@ -654,12 +654,22 @@ void ProjectEditorController::onEditProjectFileRequested()
     openProjectFile();
 }
 
+
 bool ProjectEditorController::openProjectFile()
 {
-    if (m_ptrProject == nullptr || m_ptrProject->projectFilePath().isEmpty() || m_ptrTabWidget == nullptr)
+    if (m_ptrProject == nullptr || m_ptrProject->projectFilePath().isEmpty())
         return false;
 
-    const QString absolutePath = QFileInfo(m_ptrProject->projectFilePath()).absoluteFilePath();
+    return openProjectFileForEditing(m_ptrProject->projectFilePath());
+}
+
+
+bool ProjectEditorController::openProjectFileForEditing(const QString &filePath)
+{
+    if (filePath.isEmpty() || m_ptrTabWidget == nullptr)
+        return false;
+
+    const QString absolutePath = QFileInfo(filePath).absoluteFilePath();
 
     for (int i = 0; i < m_ptrTabWidget->count(); ++i)
     {
@@ -720,9 +730,11 @@ bool ProjectEditorController::openProjectFile()
     return true;
 }
 
+
+
 bool ProjectEditorController::saveProjectFile(QPlainTextEdit *editor)
 {
-    if (editor == nullptr || m_ptrProject == nullptr)
+    if (editor == nullptr)
         return false;
 
     const QString filePath = editor->property("filePath").toString();
@@ -801,9 +813,18 @@ bool ProjectEditorController::saveProjectFile(QPlainTextEdit *editor)
         return false;
     }
 
-    *m_ptrProject = parsedProject;
+    if (m_ptrProject != nullptr && !m_ptrProject->projectFilePath().isEmpty())
+    {
+        const QString activeProjectPath = QFileInfo(m_ptrProject->projectFilePath()).absoluteFilePath();
+        const QString savedProjectPath = QFileInfo(filePath).absoluteFilePath();
 
-    refreshProjectExplorer();
+        if (activeProjectPath == savedProjectPath)
+        {
+            *m_ptrProject = parsedProject;
+            refreshProjectExplorer();
+        }
+    }
+
     updateSourceFileActions();
 
     return true;

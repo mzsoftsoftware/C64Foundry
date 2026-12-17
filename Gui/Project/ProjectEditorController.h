@@ -28,6 +28,7 @@ public:
     bool maybeSaveAllSourceFiles();
     bool closeAllSourceFiles();
     void refreshProjectExplorer();
+    bool openProjectFileForEditing(const QString &filePath);
 
 private slots:
     void onEditProjectFileRequested();

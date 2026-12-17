@@ -224,6 +224,20 @@ BasicPreProcessorResult BasicPreProcessor::process(const Project &project, const
                 if (projectExecutable->removeRem() && removeRemStatement(sourceLine))
                     continue;
 
+                int searchPosition = 0;
+                QString unresolvedPlaceholder;
+                int unresolvedColumn = 0;
+
+                while (findUnresolvedPlaceholder(sourceLine, searchPosition, unresolvedPlaceholder, unresolvedColumn))
+                {
+                    appendDiagnostic(
+                        result,
+                        QString("Unresolved replacement placeholder '%1'.").arg(unresolvedPlaceholder),
+                        filePath,
+                        lineIndex + 1,
+                        unresolvedColumn);
+                }
+
                 BasicSourceLine processedLine;
                 processedLine.text = sourceLine;
                 processedLine.sourceName = sourceName;
@@ -273,4 +287,40 @@ void BasicPreProcessor::applyReplacements(QString &line, const QList<ProjectRepl
     }
 
     line = result;
+}
+
+bool BasicPreProcessor::findUnresolvedPlaceholder(const QString &line, int &searchPosition, QString &placeholder, int &column)
+{
+    while (searchPosition < line.length())
+    {
+        const QChar delimiter = line.at(searchPosition);
+
+        if (delimiter != QChar(0x00A7) && delimiter != QLatin1Char('#'))
+        {
+            ++searchPosition;
+            continue;
+        }
+
+        const int closingPosition = line.indexOf(delimiter, searchPosition + 1);
+
+        if (closingPosition < 0)
+        {
+            ++searchPosition;
+            continue;
+        }
+
+        if (closingPosition == searchPosition + 1)
+        {
+            searchPosition = closingPosition + 1;
+            continue;
+        }
+
+        placeholder = line.mid(searchPosition, closingPosition - searchPosition + 1);
+        column = searchPosition + 1;
+        searchPosition = closingPosition + 1;
+
+        return true;
+    }
+
+    return false;
 }

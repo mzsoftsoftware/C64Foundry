@@ -54,7 +54,8 @@ void FoundryControl::write(const quint16 address, const quint8 value)
         return;
 
     case RegisterStatus:
-        if (m_statusRegister != value)
+        if (m_statusRegister != value ||
+            (value >= StatusUserEvent1 && value <= StatusUserEvent5))
         {
             m_statusRegister = value;
             m_statusChanges.enqueue(value);

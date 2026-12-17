@@ -63,6 +63,7 @@ bool ProjectParser::parseFile(const QString &fileName, Project *project)
     return true;
 }
 
+
 bool ProjectParser::parseText(const QString &text, Project *project)
 {
     m_errorMessage.clear();
@@ -140,6 +141,29 @@ bool ProjectParser::parseText(const QString &text, Project *project)
         {
             setError(QString("Unknown declaration '%1'.").arg(token.value), token);
             return false;
+        }
+    }
+
+    for (int runIndex = 0; runIndex < parsedProject.runs().size(); ++runIndex)
+    {
+        const ProjectRun &run = parsedProject.runs().at(runIndex);
+
+        for (int stepIndex = 0; stepIndex < run.steps().size(); ++stepIndex)
+        {
+            const ProjectRunStep &step = run.steps().at(stepIndex);
+
+            if (step.type() == ProjectRunStepType::WaitFor &&
+                (step.timeoutSeconds() <= 0 || step.timeoutSeconds() > 1800))
+            {
+                Token token;
+                token.type = TokenType::End;
+                token.line = m_endLine;
+                token.column = m_endColumn;
+
+                setError(QString("WAIT timeout in Run configuration '%1' must be between 1 and 1800 seconds.")
+                             .arg(run.name()), token);
+                return false;
+            }
         }
     }
 
@@ -1316,7 +1340,7 @@ bool ProjectParser::parseRun(Project &project)
 
             if (currentToken().type != TokenType::Identifier)
             {
-                setError("Expected READY, RUNNING, DONE or ERROR after WAIT FOR.", currentToken());
+                setError("Expected a status name after WAIT FOR.", currentToken());
                 return false;
             }
 
@@ -1324,9 +1348,17 @@ bool ProjectParser::parseRun(Project &project)
             const Token statusToken = currentToken();
             ++m_position;
 
-            if (expectedStatus != "READY" && expectedStatus != "RUNNING" && expectedStatus != "DONE" && expectedStatus != "ERROR")
+            if (expectedStatus != "READY" &&
+                expectedStatus != "RUNNING" &&
+                expectedStatus != "DONE" &&
+                expectedStatus != "ERROR" &&
+                expectedStatus != "USER_EVENT_1" &&
+                expectedStatus != "USER_EVENT_2" &&
+                expectedStatus != "USER_EVENT_3" &&
+                expectedStatus != "USER_EVENT_4" &&
+                expectedStatus != "USER_EVENT_5")
             {
-                setError("WAIT FOR supports READY, RUNNING, DONE or ERROR.", statusToken);
+                setError("WAIT FOR supports READY, RUNNING, DONE, ERROR and USER_EVENT_1 through USER_EVENT_5.", statusToken);
                 return false;
             }
 
@@ -1346,17 +1378,64 @@ bool ProjectParser::parseRun(Project &project)
             bool conversionOk = false;
             const int timeoutSeconds = timeoutText.toInt(&conversionOk, 10);
 
-            if (!conversionOk || timeoutSeconds <= 0)
+            if (!conversionOk || timeoutSeconds <= 0 || timeoutSeconds > 1800)
             {
-                setError("The WAIT timeout must be a positive number of seconds.", stepToken);
+                setError("The WAIT timeout must be between 1 and 1800 seconds.", stepToken);
                 return false;
             }
 
             run.addStep(ProjectRunStep(ProjectRunStepType::WaitFor, expectedStatus, 0, QString(), QString(), false, timeoutSeconds));
         }
-        else if (stepName == "PAUSE")
+        else if (stepName == "EMULATOR")
         {
-            run.addStep(ProjectRunStep(ProjectRunStepType::Pause));
+            if (currentToken().type != TokenType::Identifier)
+            {
+                setError("Expected SPEED, PAUSE or RESUME after EMULATOR.", currentToken());
+                return false;
+            }
+
+            const QString command = currentToken().value;
+            const Token commandToken = currentToken();
+            ++m_position;
+
+            if (command == "PAUSE" || command == "RESUME")
+            {
+                run.addStep(ProjectRunStep(ProjectRunStepType::Emulator, command));
+            }
+            else if (command == "SPEED")
+            {
+                if (currentToken().type != TokenType::Identifier)
+                {
+                    setError("Expected a speed mode after EMULATOR SPEED.", currentToken());
+                    return false;
+                }
+
+                const QString speedMode = currentToken().value;
+                const Token speedToken = currentToken();
+                ++m_position;
+
+                if (speedMode != "HALF" &&
+                    speedMode != "NORMAL" &&
+                    speedMode != "2X" &&
+                    speedMode != "3X" &&
+                    speedMode != "4X" &&
+                    speedMode != "5X" &&
+                    speedMode != "6X" &&
+                    speedMode != "7X" &&
+                    speedMode != "8X" &&
+                    speedMode != "WARP")
+                {
+                    setError("Unsupported speed mode. Use HALF, NORMAL, 2X through 8X or WARP.", speedToken);
+                    return false;
+                }
+
+                run.addStep(ProjectRunStep(ProjectRunStepType::Emulator, QString("SPEED %1").arg(speedMode)));
+            }
+            else
+            {
+                setError("Expected SPEED, PAUSE or RESUME after EMULATOR.", commandToken);
+                return false;
+            }
         }
         else
         {
@@ -1385,8 +1464,10 @@ bool ProjectParser::parseRun(Project &project)
     return true;
 }
 
+
 bool ProjectParser::validateReplacementFiles(const Project &project)
 {
+    QSet<QString> validatedFiles;
     QSet<QString> definedPlaceholders;
 
     for (int executableIndex = 0; executableIndex < project.executables().size(); ++executableIndex)
@@ -1397,6 +1478,15 @@ bool ProjectParser::validateReplacementFiles(const Project &project)
         {
             const QString replacementFileName = executable.replacementFiles().at(fileIndex);
             const QString replacementFilePath = QDir(project.projectDirectory()).absoluteFilePath(replacementFileName);
+
+            QFileInfo fileInfo(replacementFilePath);
+            QString normalizedFilePath = fileInfo.canonicalFilePath();
+
+            if (normalizedFilePath.isEmpty())
+                normalizedFilePath = QDir::cleanPath(fileInfo.absoluteFilePath());
+
+            if (validatedFiles.contains(normalizedFilePath))
+                continue;
 
             QList<ProjectReplacement> replacements;
             QString errorMessage;
@@ -1413,6 +1503,8 @@ bool ProjectParser::validateReplacementFiles(const Project &project)
                 m_errorColumn = 0;
                 return false;
             }
+
+            validatedFiles.insert(normalizedFilePath);
 
             for (int replacementIndex = 0; replacementIndex < replacements.size(); ++replacementIndex)
             {

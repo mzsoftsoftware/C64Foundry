@@ -376,8 +376,12 @@ void ProjectRunController::advanceRun()
 
     const ProjectRunStep &step = m_steps.at(m_currentStepIndex);
 
-    if (step.type() != ProjectRunStepType::Type && step.type() != ProjectRunStepType::WaitFor)
+    if (step.type() != ProjectRunStepType::Type &&
+        step.type() != ProjectRunStepType::WaitFor &&
+        step.type() != ProjectRunStepType::Emulator)
+    {
         m_bStatusSequenceActive = false;
+    }
 
     QString stepDescription;
 
@@ -421,8 +425,8 @@ void ProjectRunController::advanceRun()
                               .arg(step.timeoutSeconds());
         break;
 
-    case ProjectRunStepType::Pause:
-        stepDescription = tr("PAUSE");
+    case ProjectRunStepType::Emulator:
+        stepDescription = tr("EMULATOR %1").arg(step.value());
         break;
 
     default:
@@ -581,22 +585,79 @@ void ProjectRunController::advanceRun()
         startWaitForStatus(step);
         return;
 
-    case ProjectRunStepType::Pause:
-        if (m_emulatorState == Emulator::State::Running)
+    case ProjectRunStepType::Emulator:
+    {
+        if (step.value() == "PAUSE")
         {
-            requestPause(true, PendingOperation::PauseAtEnd);
-        }
-        else if (m_emulatorState == Emulator::State::Paused)
-        {
-            ++m_currentStepIndex;
-            advanceRun();
-        }
-        else
-        {
-            failRun(tr("The emulator is not available for PAUSE."));
+            if (m_emulatorState == Emulator::State::Running)
+            {
+                requestPause(true, PendingOperation::EmulatorControl);
+            }
+            else if (m_emulatorState == Emulator::State::Paused)
+            {
+                ++m_currentStepIndex;
+                advanceRun();
+            }
+            else
+            {
+                failRun(tr("The emulator is not available for EMULATOR PAUSE."));
+            }
+
+            return;
         }
 
+        if (step.value() == "RESUME")
+        {
+            if (m_emulatorState == Emulator::State::Paused)
+            {
+                requestPause(false, PendingOperation::EmulatorControl);
+            }
+            else if (m_emulatorState == Emulator::State::Running)
+            {
+                ++m_currentStepIndex;
+                advanceRun();
+            }
+            else
+            {
+                failRun(tr("The emulator is not available for EMULATOR RESUME."));
+            }
+
+            return;
+        }
+
+        quint8 speed = FoundryControl::SpeedNormal;
+
+        if (step.value() == "SPEED HALF")
+            speed = 0x01;
+        else if (step.value() == "SPEED NORMAL")
+            speed = 0x02;
+        else if (step.value() == "SPEED 2X")
+            speed = 0x03;
+        else if (step.value() == "SPEED 3X")
+            speed = 0x04;
+        else if (step.value() == "SPEED 4X")
+            speed = 0x05;
+        else if (step.value() == "SPEED 5X")
+            speed = 0x06;
+        else if (step.value() == "SPEED 6X")
+            speed = 0x07;
+        else if (step.value() == "SPEED 7X")
+            speed = 0x08;
+        else if (step.value() == "SPEED 8X")
+            speed = 0x09;
+        else if (step.value() == "SPEED WARP")
+            speed = FoundryControl::SpeedWarp;
+        else
+        {
+            failRun(tr("The EMULATOR command is invalid."));
+            return;
+        }
+
+        submitEmulatorRequest(
+            new EmulatorRequestSetSpeed(speed),
+            PendingOperation::EmulatorControl);
         return;
+    }
 
     default:
         failRun(tr("The Run configuration contains an unknown operation."));
@@ -808,7 +869,7 @@ void ProjectRunController::onEmulatorRequestDone(QSharedPointer<EmulatorResponse
         m_ptrRunKeyTimer->start(50);
         return;
 
-    case PendingOperation::PauseAtEnd:
+    case PendingOperation::EmulatorControl:
         ++m_currentStepIndex;
         advanceRun();
         return;
@@ -1224,9 +1285,9 @@ void ProjectRunController::requestTypeEvent()
 
 void ProjectRunController::startWaitForStatus(const ProjectRunStep &step)
 {
-    if (step.timeoutSeconds() <= 0 || step.timeoutSeconds() > 2147483)
+    if (step.timeoutSeconds() <= 0 || step.timeoutSeconds() > 1800)
     {
-        failRun(tr("The WAIT timeout is outside the supported range."));
+        failRun(tr("The WAIT timeout must be between 1 and 1800 seconds."));
         return;
     }
 
@@ -1280,6 +1341,16 @@ void ProjectRunController::startWaitForStatus(const ProjectRunStep &step)
         m_waitExpectedStatus = FoundryControl::StatusDone;
     else if (step.value() == "ERROR")
         m_waitExpectedStatus = FoundryControl::StatusError;
+    else if (step.value() == "USER_EVENT_1")
+        m_waitExpectedStatus = FoundryControl::StatusUserEvent1;
+    else if (step.value() == "USER_EVENT_2")
+        m_waitExpectedStatus = FoundryControl::StatusUserEvent2;
+    else if (step.value() == "USER_EVENT_3")
+        m_waitExpectedStatus = FoundryControl::StatusUserEvent3;
+    else if (step.value() == "USER_EVENT_4")
+        m_waitExpectedStatus = FoundryControl::StatusUserEvent4;
+    else if (step.value() == "USER_EVENT_5")
+        m_waitExpectedStatus = FoundryControl::StatusUserEvent5;
     else
     {
         failRun(tr("The WAIT FOR status '%1' is invalid.").arg(step.value()));
