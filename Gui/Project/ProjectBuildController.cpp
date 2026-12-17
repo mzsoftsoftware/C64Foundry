@@ -445,6 +445,7 @@ void ProjectBuildController::buildAll()
 }
 
 
+
 bool ProjectBuildController::buildExecutableInternal(const QString &executableName)
 {
     if (m_ptrProject == nullptr)
@@ -530,9 +531,54 @@ bool ProjectBuildController::buildExecutableInternal(const QString &executableNa
 
     const LanguageBuildResult result = languagePlugin->build(*m_ptrProject, executableName);
 
-    for (int i = 0; i < result.diagnostics.size(); ++i)
+    QList<LanguageDiagnostic> diagnostics = result.diagnostics;
+
+    for (int i = 1; i < diagnostics.size(); ++i)
     {
-        const LanguageDiagnostic &diagnostic = result.diagnostics.at(i);
+        const LanguageDiagnostic currentDiagnostic = diagnostics.at(i);
+        int insertPosition = i;
+
+        while (insertPosition > 0)
+        {
+            const LanguageDiagnostic &previousDiagnostic = diagnostics.at(insertPosition - 1);
+
+            int pathComparison = QString::compare(currentDiagnostic.filePath, previousDiagnostic.filePath, Qt::CaseInsensitive);
+
+            if (pathComparison == 0)
+                pathComparison = QString::compare(currentDiagnostic.filePath, previousDiagnostic.filePath, Qt::CaseSensitive);
+
+            bool currentComesFirst = false;
+
+            if (pathComparison < 0)
+            {
+                currentComesFirst = true;
+            }
+            else if (pathComparison == 0)
+            {
+                if (currentDiagnostic.line < previousDiagnostic.line)
+                {
+                    currentComesFirst = true;
+                }
+                else if (currentDiagnostic.line == previousDiagnostic.line
+                         && currentDiagnostic.column < previousDiagnostic.column)
+                {
+                    currentComesFirst = true;
+                }
+            }
+
+            if (!currentComesFirst)
+                break;
+
+            diagnostics[insertPosition] = previousDiagnostic;
+            --insertPosition;
+        }
+
+        diagnostics[insertPosition] = currentDiagnostic;
+    }
+
+    for (int i = 0; i < diagnostics.size(); ++i)
+    {
+        const LanguageDiagnostic &diagnostic = diagnostics.at(i);
 
         QString severity;
 
@@ -569,7 +615,7 @@ bool ProjectBuildController::buildExecutableInternal(const QString &executableNa
         m_ptrIssuesOutput->appendPlainText(message);
     }
 
-    if (result.diagnostics.isEmpty())
+    if (diagnostics.isEmpty())
         m_ptrIssuesOutput->appendPlainText(tr("No diagnostics."));
 
     if (!result.outputFiles.isEmpty())

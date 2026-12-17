@@ -439,14 +439,12 @@ void BasicSyntaxChecker::collectLineJumpTargets(const QString &statement, const 
     }
 }
 
+
 LanguageBuildResult BasicSyntaxChecker::check(const BasicPreProcessorResult &source) const
 {
     LanguageBuildResult result;
 
     result.diagnostics.append(source.diagnostics);
-
-    if (!source.success)
-        return result;
 
     QSet<int> basicLineNumbers;
     QList<BasicJumpTarget> jumpTargets;

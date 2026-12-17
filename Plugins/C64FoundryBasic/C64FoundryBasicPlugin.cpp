@@ -90,6 +90,7 @@ QSyntaxHighlighter *C64FoundryBasicPlugin::createSyntaxHighlighter(const QString
 
 
 
+
 LanguageBuildResult C64FoundryBasicPlugin::build(const Project &project, const QString &executableName) const
 {
     LanguageBuildResult result;
@@ -97,15 +98,10 @@ LanguageBuildResult C64FoundryBasicPlugin::build(const Project &project, const Q
     BasicPreProcessor preProcessor;
     BasicPreProcessorResult preProcessorResult = preProcessor.process(project, executableName);
 
-    result.diagnostics.append(preProcessorResult.diagnostics);
-
-    if (!preProcessorResult.success)
-        return result;
-
     BasicSyntaxChecker syntaxChecker;
     LanguageBuildResult syntaxResult = syntaxChecker.check(preProcessorResult);
 
-    result.diagnostics.append(syntaxResult.diagnostics);
+    result.diagnostics = syntaxResult.diagnostics;
 
     if (!syntaxResult.success)
         return result;
@@ -119,6 +115,7 @@ LanguageBuildResult C64FoundryBasicPlugin::build(const Project &project, const Q
 
     return result;
 }
+
 
 QIcon C64FoundryBasicPlugin::createDialectIcon(const QString &dialectId) const
 {
