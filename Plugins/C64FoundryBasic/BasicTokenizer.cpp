@@ -1,3 +1,4 @@
+
 #include "BasicTokenizer.h"
 
 #include "BasicLanguageDefinition.h"
@@ -55,8 +56,20 @@ bool BasicTokenizer::splitCommandAndNumber(const QString &word, const QString &d
 
         if (dialectId == QStringLiteral("HARE"))
         {
-            if (candidateCommand == QStringLiteral("GO")
-                || candidateCommand == QStringLiteral("POKE")
+            if (candidateCommand == QStringLiteral("GO"))
+            {
+                bool conversionOk = false;
+                const int goNumber = candidateNumber.toInt(&conversionOk);
+
+                if (!conversionOk || goNumber < 0 || goNumber > 15)
+                    continue;
+
+                command = candidateCommand;
+                number = candidateNumber;
+                return true;
+            }
+
+            if (candidateCommand == QStringLiteral("POKE")
                 || candidateCommand == QStringLiteral("SYS")
                 || candidateCommand == QStringLiteral("GOTO")
                 || candidateCommand == QStringLiteral("GOSUB")
