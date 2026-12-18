@@ -7,6 +7,7 @@
 #include "Project/Project.h"
 #include "Project/ProjectExecutable.h"
 #include "BasicLanguageDefinition.h"
+#include "BasicTokenizer.h"
 
 
 void BasicCompiler::appendDiagnostic(LanguageBuildResult &result, const QString &message, const QString &filePath, int line, int column)
@@ -20,7 +21,6 @@ void BasicCompiler::appendDiagnostic(LanguageBuildResult &result, const QString 
 
     result.diagnostics.append(diagnostic);
 }
-
 
 
 bool BasicCompiler::appendCharacter(QByteArray &output, QChar character, LanguageBuildResult &result, const BasicSourceLine &sourceLine, int column)
@@ -62,201 +62,96 @@ void BasicCompiler::appendWordToken(QByteArray &tokens, int tokenValue)
 }
 
 
-
 bool BasicCompiler::tokenizeLine(const BasicSourceLine &sourceLine, QByteArray &tokens, int &lineNumber, LanguageBuildResult &result)
 {
-    int position = 0;
+    BasicTokenizer tokenizer;
+    const BasicTokenizationResult tokenization = tokenizer.tokenize(sourceLine);
 
-    while (position < sourceLine.text.length() && sourceLine.text.at(position) >= QLatin1Char('0') && sourceLine.text.at(position) <= QLatin1Char('9'))
-        ++position;
+    result.diagnostics.append(tokenization.diagnostics);
 
-    if (position == 0)
-    {
-        appendDiagnostic(result, QStringLiteral("The BASIC line does not begin with a line number."), sourceLine.filePath, sourceLine.physicalLine, 1);
+    if (!tokenization.success)
         return false;
-    }
 
-    bool conversionOk = false;
-    lineNumber = sourceLine.text.left(position).toInt(&conversionOk);
+    lineNumber = tokenization.lineNumber;
 
-    if (!conversionOk || lineNumber < 0 || lineNumber > 63999)
+    for (int tokenIndex = 0; tokenIndex < tokenization.tokens.size(); ++tokenIndex)
     {
-        appendDiagnostic(result, QStringLiteral("The BASIC line number must be between 0 and 63999."), sourceLine.filePath, sourceLine.physicalLine, 1);
-        return false;
-    }
+        const BasicToken &token = tokenization.tokens.at(tokenIndex);
 
-    while (position < sourceLine.text.length() && sourceLine.text.at(position).isSpace())
-        ++position;
-
-    bool insideString = false;
-    bool dataMode = false;
-
-    while (position < sourceLine.text.length())
-    {
-        const QChar character = sourceLine.text.at(position);
-
-        if (character == QLatin1Char('"'))
+        if (token.type == BasicTokenType::Whitespace)
         {
-            if (!appendCharacter(tokens, character, result, sourceLine, position + 1))
-                return false;
-
-            if (insideString && position + 1 < sourceLine.text.length() && sourceLine.text.at(position + 1) == QLatin1Char('"'))
-            {
-                if (!appendCharacter(tokens, sourceLine.text.at(position + 1), result, sourceLine, position + 2))
-                    return false;
-
-                position += 2;
+            if (token.start == tokenization.lineNumberLength)
                 continue;
-            }
 
-            insideString = !insideString;
-            ++position;
-            continue;
-        }
-
-        if (insideString)
-        {
-            if (!appendCharacter(tokens, character, result, sourceLine, position + 1))
+            if (!appendText(tokens, token.text, result, sourceLine, token.start + 1))
                 return false;
 
-            ++position;
             continue;
         }
 
-        if (dataMode)
+        if (token.type == BasicTokenType::Word)
         {
-            if (character == QLatin1Char(':'))
-                dataMode = false;
-
-            if (!appendCharacter(tokens, character, result, sourceLine, position + 1))
-                return false;
-
-            ++position;
-            continue;
-        }
-
-        if (character.isLetter() || character == QLatin1Char('_'))
-        {
-            const int wordStart = position;
-
-            while (position < sourceLine.text.length()
-                   && (sourceLine.text.at(position).isLetterOrNumber() || sourceLine.text.at(position) == QLatin1Char('_')))
+            if (token.normalizedText == QStringLiteral("GO") && tokenIndex + 2 < tokenization.tokens.size())
             {
-                ++position;
-            }
+                const BasicToken &separator = tokenization.tokens.at(tokenIndex + 1);
+                const BasicToken &nextWord = tokenization.tokens.at(tokenIndex + 2);
 
-            if (position < sourceLine.text.length() && (sourceLine.text.at(position) == QLatin1Char('$') || sourceLine.text.at(position) == QLatin1Char('%')))
-                ++position;
-
-            const QString word = sourceLine.text.mid(wordStart, position - wordStart).toUpper();
-
-            if (sourceLine.dialectId == QStringLiteral("HARE") && word.startsWith(QStringLiteral("GO")) && word.length() > 2)
-            {
-                bool goNumberOk = false;
-                const int goNumber = word.mid(2).toInt(&goNumberOk);
-
-                if (goNumberOk && goNumber >= 0 && goNumber <= 15 && word == QStringLiteral("GO%1").arg(goNumber))
+                if (separator.type == BasicTokenType::Whitespace && nextWord.type == BasicTokenType::Word)
                 {
-                    const int goToToken = BasicLanguageDefinition::tokenValue(QStringLiteral("GO TO"), sourceLine.dialectId);
-
-                    if (goToToken < 0)
+                    if (nextWord.normalizedText == QStringLiteral("TO") || nextWord.normalizedText == QStringLiteral("SUB"))
                     {
-                        appendDiagnostic(result, QStringLiteral("The HARE GO command token is not available."), sourceLine.filePath, sourceLine.physicalLine, wordStart + 1);
-                        return false;
+                        const QString combinedWord = nextWord.normalizedText == QStringLiteral("TO")
+                        ? QStringLiteral("GO TO")
+                        : QStringLiteral("GO SUB");
+                        const int combinedToken = BasicLanguageDefinition::tokenValue(combinedWord, sourceLine.dialectId);
+
+                        if (combinedToken < 0)
+                        {
+                            appendDiagnostic(result, QStringLiteral("The BASIC command '%1' has no token value.").arg(combinedWord), sourceLine.filePath, sourceLine.physicalLine, token.start + 1);
+                            return false;
+                        }
+
+                        appendWordToken(tokens, combinedToken);
+                        tokenIndex += 2;
+                        continue;
                     }
-
-                    appendWordToken(tokens, goToToken);
-
-                    if (!appendText(tokens, word.mid(2), result, sourceLine, wordStart + 3))
-                        return false;
-
-                    continue;
                 }
             }
 
-            if (word == QStringLiteral("GO"))
-            {
-                int nextWordPosition = position;
-
-                while (nextWordPosition < sourceLine.text.length() && sourceLine.text.at(nextWordPosition).isSpace())
-                    ++nextWordPosition;
-
-                int nextWordEnd = nextWordPosition;
-
-                while (nextWordEnd < sourceLine.text.length() && sourceLine.text.at(nextWordEnd).isLetter())
-                    ++nextWordEnd;
-
-                const QString nextWord = sourceLine.text.mid(nextWordPosition, nextWordEnd - nextWordPosition).toUpper();
-
-                if (nextWord == QStringLiteral("TO") || nextWord == QStringLiteral("SUB"))
-                {
-                    appendWordToken(tokens, BasicLanguageDefinition::tokenValue(nextWord == QStringLiteral("TO") ? QStringLiteral("GO TO") : QStringLiteral("GO SUB"), sourceLine.dialectId));
-                    position = nextWordEnd;
-                    continue;
-                }
-            }
-
-            QString tokenWord = word;
-
-            if ((word == QStringLiteral("PRINT") || word == QStringLiteral("INPUT"))
-                && position < sourceLine.text.length()
-                && sourceLine.text.at(position) == QLatin1Char('#'))
-            {
-                tokenWord.append(QLatin1Char('#'));
-                ++position;
-            }
-            else if (word == QStringLiteral("TAB") || word == QStringLiteral("SPC"))
-            {
-                int openingParenthesis = position;
-
-                while (openingParenthesis < sourceLine.text.length() && sourceLine.text.at(openingParenthesis).isSpace())
-                    ++openingParenthesis;
-
-                if (openingParenthesis < sourceLine.text.length() && sourceLine.text.at(openingParenthesis) == QLatin1Char('('))
-                {
-                    tokenWord.append(QLatin1Char('('));
-                    position = openingParenthesis + 1;
-                }
-            }
-
-            const int tokenValue = BasicLanguageDefinition::tokenValue(tokenWord, sourceLine.dialectId);
+            const int tokenValue = BasicLanguageDefinition::tokenValue(token.normalizedText, sourceLine.dialectId);
 
             if (tokenValue >= 0)
             {
                 appendWordToken(tokens, tokenValue);
-
-                if (word == QStringLiteral("DATA"))
-                    dataMode = true;
-                else if (word == QStringLiteral("REM"))
-                {
-                    if (!appendText(tokens, sourceLine.text.mid(position), result, sourceLine, position + 1))
-                        return false;
-
-                    return true;
-                }
-
                 continue;
             }
 
-            if (!appendText(tokens, sourceLine.text.mid(wordStart, position - wordStart), result, sourceLine, wordStart + 1))
+            if (!appendText(tokens, token.text, result, sourceLine, token.start + 1))
                 return false;
 
             continue;
         }
 
-        const int operatorToken = BasicLanguageDefinition::operatorTokenValue(character, sourceLine.dialectId);
-
-        if (operatorToken >= 0)
+        if (token.type == BasicTokenType::Number
+            || token.type == BasicTokenType::String
+            || token.type == BasicTokenType::Comment
+            || token.type == BasicTokenType::Data)
         {
-            appendWordToken(tokens, operatorToken);
-            ++position;
+            if (!appendText(tokens, token.text, result, sourceLine, token.start + 1))
+                return false;
+
             continue;
         }
 
-        if (!appendCharacter(tokens, character, result, sourceLine, position + 1))
-            return false;
+        if (token.type == BasicTokenType::Symbol)
+        {
+            const int operatorToken = BasicLanguageDefinition::operatorTokenValue(token.text.at(0), sourceLine.dialectId);
 
-        ++position;
+            if (operatorToken >= 0)
+                appendWordToken(tokens, operatorToken);
+            else if (!appendCharacter(tokens, token.text.at(0), result, sourceLine, token.start + 1))
+                return false;
+        }
     }
 
     return true;

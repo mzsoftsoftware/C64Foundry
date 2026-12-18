@@ -142,6 +142,7 @@ bool BasicSyntaxChecker::isBasicVariableAssignment(const QString &statement, int
 }
 
 
+
 bool BasicSyntaxChecker::validateBasicStatement(const QString &statement, const QString &dialectId, const QString &filePath, int physicalLine, int column, bool allowLineNumber, LanguageBuildResult &result)
 {
     int position = 0;
@@ -169,28 +170,56 @@ bool BasicSyntaxChecker::validateBasicStatement(const QString &statement, const 
         return false;
     }
 
-    if (!statement.at(position).isLetter() && statement.at(position) != QLatin1Char('_'))
+    BasicSourceLine sourceLine;
+    sourceLine.text = QStringLiteral("0 ") + statement;
+    sourceLine.dialectId = dialectId;
+    sourceLine.filePath = filePath;
+    sourceLine.physicalLine = physicalLine;
+
+    BasicTokenizer tokenizer;
+    const BasicTokenizationResult tokenization = tokenizer.tokenize(sourceLine);
+
+    if (!tokenization.success)
+    {
+        for (int diagnosticIndex = 0; diagnosticIndex < tokenization.diagnostics.size(); ++diagnosticIndex)
+        {
+            LanguageDiagnostic diagnostic = tokenization.diagnostics.at(diagnosticIndex);
+            diagnostic.column = qMax(1, diagnostic.column - 2 + column - 1);
+            result.diagnostics.append(diagnostic);
+        }
+
+        return false;
+    }
+
+    int firstTokenIndex = 0;
+
+    while (firstTokenIndex < tokenization.tokens.size()
+           && tokenization.tokens.at(firstTokenIndex).type == BasicTokenType::Whitespace)
+    {
+        ++firstTokenIndex;
+    }
+
+    if (firstTokenIndex >= tokenization.tokens.size())
+        return true;
+
+    const BasicToken &firstToken = tokenization.tokens.at(firstTokenIndex);
+
+    if (firstToken.type != BasicTokenType::Word)
     {
         appendDiagnostic(result, QStringLiteral("Expected a BASIC statement command or variable assignment."), filePath, physicalLine, column + position);
         return false;
     }
 
-    const int tokenStart = position;
-
-    while (position < statement.length() && isBasicWordCharacter(statement.at(position)))
-        ++position;
-
-    if (position < statement.length() && (statement.at(position) == QLatin1Char('$') || statement.at(position) == QLatin1Char('%')))
-        ++position;
-
-    const QString token = statement.mid(tokenStart, position - tokenStart).toUpper();
+    const QString token = firstToken.normalizedText;
+    const int tokenStart = firstToken.start - 2;
+    const int tokenEnd = tokenStart + firstToken.length;
 
     if (dialectId == QStringLiteral("HARE")
         && token.length() == 1
         && token.at(0) >= QLatin1Char('A')
         && token.at(0) <= QLatin1Char('Z')
-        && position < statement.length()
-        && (statement.at(position) == QLatin1Char('+') || statement.at(position) == QLatin1Char('-')))
+        && tokenEnd < statement.length()
+        && (statement.at(tokenEnd) == QLatin1Char('+') || statement.at(tokenEnd) == QLatin1Char('-')))
     {
         return true;
     }
@@ -199,7 +228,7 @@ bool BasicSyntaxChecker::validateBasicStatement(const QString &statement, const 
     {
         if (token == QStringLiteral("IF"))
         {
-            const int thenPosition = findBasicThenPosition(statement, position);
+            const int thenPosition = findBasicThenPosition(statement, tokenEnd);
 
             if (thenPosition >= 0)
                 return validateBasicStatement(statement.mid(thenPosition), dialectId, filePath, physicalLine, column + thenPosition, true, result);
@@ -208,7 +237,7 @@ bool BasicSyntaxChecker::validateBasicStatement(const QString &statement, const 
         return true;
     }
 
-    if (isBasicVariableAssignment(statement, position))
+    if (isBasicVariableAssignment(statement, tokenEnd))
     {
         if (dialectId == QStringLiteral("HARE")
             && (token.length() != 1 || token.at(0) < QLatin1Char('A') || token.at(0) > QLatin1Char('Z')))
@@ -440,6 +469,7 @@ void BasicSyntaxChecker::collectLineJumpTargets(const QString &statement, const 
 }
 
 
+
 LanguageBuildResult BasicSyntaxChecker::check(const BasicPreProcessorResult &source) const
 {
     LanguageBuildResult result;
@@ -456,6 +486,8 @@ LanguageBuildResult BasicSyntaxChecker::check(const BasicPreProcessorResult &sou
     int previousFileLineNumber = -1;
     QString previousFilePath;
     QString previousSourceName;
+
+    BasicTokenizer tokenizer;
 
     for (int lineIndex = 0; lineIndex < source.lines.size(); ++lineIndex)
     {
@@ -491,14 +523,16 @@ LanguageBuildResult BasicSyntaxChecker::check(const BasicPreProcessorResult &sou
         bool conversionOk = false;
         const int basicLineNumber = sourceLine.text.left(numberEnd).toInt(&conversionOk);
 
-        if (!conversionOk)
+        if (!conversionOk || basicLineNumber < 0 || basicLineNumber > 63999)
         {
             appendDiagnostic(result, QStringLiteral("The BASIC line number is invalid."), sourceLine.filePath, sourceLine.physicalLine, 1);
             continue;
         }
 
         if (basicLineNumber <= previousFileLineNumber)
+        {
             appendDiagnostic(result, QStringLiteral("BASIC line numbers must be strictly ascending within a source file."), sourceLine.filePath, sourceLine.physicalLine, 1);
+        }
 
         if (previousGlobalLineNumber >= 0 && basicLineNumber <= previousGlobalLineNumber)
         {
@@ -512,88 +546,92 @@ LanguageBuildResult BasicSyntaxChecker::check(const BasicPreProcessorResult &sou
 
         basicLineNumbers.insert(basicLineNumber);
 
-        int statementStart = numberEnd;
+        const BasicTokenizationResult tokenization = tokenizer.tokenize(sourceLine);
 
-        while (statementStart < sourceLine.text.length() && sourceLine.text.at(statementStart).isSpace())
-            ++statementStart;
-
-        if (statementStart >= sourceLine.text.length())
-            continue;
-
-        const QString statement = sourceLine.text.mid(statementStart);
-
-        if (sourceLine.dialectId == QStringLiteral("HARE"))
+        if (!tokenization.success)
         {
-            int position = 0;
-            bool insideString = false;
+            result.diagnostics.append(tokenization.diagnostics);
+            continue;
+        }
 
-            while (position < statement.length())
+        bool firstStatementWhitespace = true;
+
+        for (int tokenIndex = 0; tokenIndex < tokenization.tokens.size(); ++tokenIndex)
+        {
+            const BasicToken &token = tokenization.tokens.at(tokenIndex);
+
+            if (token.type == BasicTokenType::Whitespace)
             {
-                const QChar character = statement.at(position);
-
-                if (character == QLatin1Char('"'))
+                if (firstStatementWhitespace && token.start == numberEnd)
                 {
-                    if (insideString && position + 1 < statement.length() && statement.at(position + 1) == QLatin1Char('"'))
+                    firstStatementWhitespace = false;
+
+                    if (sourceLine.dialectId == QStringLiteral("HARE") && token.text != QStringLiteral(" "))
                     {
-                        position += 2;
-                        continue;
+                        appendDiagnostic(result, QStringLiteral("HARE BASIC requires exactly one space between the line number and the first statement."), sourceLine.filePath, sourceLine.physicalLine, numberEnd + 1);
                     }
 
-                    insideString = !insideString;
-                    ++position;
                     continue;
                 }
 
-                if (insideString)
+                if (sourceLine.dialectId == QStringLiteral("HARE"))
                 {
-                    ++position;
-                    continue;
+                    appendDiagnostic(result, QStringLiteral("Whitespace is not supported in HARE BASIC outside strings and REM comments."), sourceLine.filePath, sourceLine.physicalLine, token.start + 1);
                 }
 
-                if (character.isSpace())
+                continue;
+            }
+
+            if (sourceLine.dialectId == QStringLiteral("HARE") && token.type == BasicTokenType::Word)
+            {
+                const QString word = token.normalizedText;
+
+                const bool isSingleLetterVariable = word.length() == 1
+                                                    && word.at(0) >= QLatin1Char('A')
+                                                    && word.at(0) <= QLatin1Char('Z');
+
+                if (!isSingleLetterVariable && !BasicLanguageDefinition::isKnownWord(word, sourceLine.dialectId)
+                    && !BasicLanguageDefinition::isStatementCommand(word, sourceLine.dialectId))
                 {
-                    appendDiagnostic(result, QStringLiteral("Whitespace is not supported in HARE BASIC."), sourceLine.filePath, sourceLine.physicalLine, statementStart + position + 1);
-                    ++position;
-                    continue;
+                    appendDiagnostic(result, QStringLiteral("Unknown HARE BASIC command, function or variable '%1'.").arg(word), sourceLine.filePath, sourceLine.physicalLine, token.start + 1);
                 }
 
-                if (!character.isLetter() && character != QLatin1Char('_'))
+                if (isSingleLetterVariable)
                 {
-                    ++position;
-                    continue;
+                    int nextTokenIndex = tokenIndex + 1;
+
+                    while (nextTokenIndex < tokenization.tokens.size()
+                           && tokenization.tokens.at(nextTokenIndex).type == BasicTokenType::Whitespace)
+                    {
+                        ++nextTokenIndex;
+                    }
+
+                    if (nextTokenIndex < tokenization.tokens.size()
+                        && tokenization.tokens.at(nextTokenIndex).type == BasicTokenType::Symbol
+                        && tokenization.tokens.at(nextTokenIndex).text == QStringLiteral("("))
+                    {
+                        appendDiagnostic(result, QStringLiteral("Arrays are not supported in HARE BASIC."), sourceLine.filePath, sourceLine.physicalLine, token.start + 1);
+                    }
                 }
+            }
 
-                const int tokenStart = position;
+            if (sourceLine.dialectId == QStringLiteral("V2")
+                && token.type == BasicTokenType::Word
+                && tokenIndex + 1 < tokenization.tokens.size())
+            {
+                const BasicToken &nextToken = tokenization.tokens.at(tokenIndex + 1);
 
-                while (position < statement.length() && isBasicWordCharacter(statement.at(position)))
-                    ++position;
-
-                if (position < statement.length() && (statement.at(position) == QLatin1Char('$') || statement.at(position) == QLatin1Char('%')))
-                    ++position;
-
-                const QString token = statement.mid(tokenStart, position - tokenStart).toUpper();
-
-                if (token == QStringLiteral("REM"))
-                    break;
-
-                const bool isSingleLetterVariable = token.length() == 1
-                                                    && token.at(0) >= QLatin1Char('A')
-                                                    && token.at(0) <= QLatin1Char('Z');
-
-                if (!isSingleLetterVariable && !BasicLanguageDefinition::isKnownWord(token, sourceLine.dialectId))
+                if (nextToken.type == BasicTokenType::Number
+                    && token.start + token.length == nextToken.start
+                    && BasicLanguageDefinition::isStatementCommand(token.normalizedText, sourceLine.dialectId))
                 {
-                    appendDiagnostic(result, QStringLiteral("Unknown HARE BASIC command, function or variable '%1'.").arg(token), sourceLine.filePath, sourceLine.physicalLine, statementStart + tokenStart + 1);
-                    continue;
-                }
-
-                if (isSingleLetterVariable && position < statement.length() && statement.at(position) == QLatin1Char('('))
-                {
-                    appendDiagnostic(result, QStringLiteral("Arrays are not supported in HARE BASIC."), sourceLine.filePath, sourceLine.physicalLine, statementStart + tokenStart + 1);
+                    appendDiagnostic(result, QStringLiteral("A space is required between the BASIC command '%1' and its numeric parameter.").arg(token.normalizedText), sourceLine.filePath, sourceLine.physicalLine, nextToken.start + 1);
                 }
             }
         }
 
-        validateBasicLineStatements(statement, sourceLine.dialectId, sourceLine.filePath, sourceLine.physicalLine, statementStart + 1, result);
+        const QString statement = sourceLine.text.mid(numberEnd);
+        validateBasicLineStatements(statement, sourceLine.dialectId, sourceLine.filePath, sourceLine.physicalLine, numberEnd + 1, result);
         collectLineJumpTargets(statement, sourceLine.filePath, sourceLine.physicalLine, jumpTargets);
     }
 

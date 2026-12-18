@@ -6,6 +6,7 @@
 
 #include "Language/LanguagePlugin.h"
 #include "BasicPreProcessor.h"
+#include "BasicTokenizer.h"
 
 
 class BasicSyntaxChecker
